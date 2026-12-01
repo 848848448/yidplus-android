@@ -32,6 +32,8 @@ import com.yidplus.app.ui.UpdateUi
 import com.yidplus.app.ui.toast
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
 /**
@@ -106,6 +108,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) handle(intent)
         lifecycleScope.launch {
             delay(1200)
+            if (savedInstanceState == null) VisitorPing.ping(this@MainActivity)
             if (intent?.action != ACTION_INSTALL_UPDATE) UpdateUi.check(this@MainActivity, force = intent?.action == ACTION_CHECK_UPDATE, userAsked = intent?.action == ACTION_CHECK_UPDATE)
             Music.connect(this@MainActivity)
         }
@@ -229,5 +232,33 @@ class MainActivity : ComponentActivity() {
         com.yidplus.app.ui.AppLock.onBackground()
         com.yidplus.app.ui.ChatLock.relockAll()
         if (Session.me != null) NotifyWorker.schedule(this)
+    }
+}
+
+// Visitor ping: counts this install once per app open, next to the
+// startup update check in MainActivity.onCreate. The server dedupes
+// per day per install id; signed-in state is decided server-side from
+// the session cookie that Api.http sends, so nothing about sign-in is
+// sent here. Fire-and-forget on a background thread, using the app's
+// existing OkHttp client: failures are silently ignored, with no UI,
+// retry or startup delay.
+object VisitorPing {
+    fun ping(ctx: Context) {
+        Thread {
+            try {
+                val prefs = ctx.applicationContext.getSharedPreferences("app", Context.MODE_PRIVATE)
+                var id = prefs.getString("install_id", null)
+                if (id.isNullOrBlank()) {
+                    id = java.util.UUID.randomUUID().toString()
+                    prefs.edit().putString("install_id", id).apply()
+                }
+                val body = JSONObject().put("v", id).put("s", "app").toString()
+                    .toRequestBody(com.yidplus.app.data.Api.JSON)
+                val req = Request.Builder().url("https://yidplus.com/api/track").post(body).build()
+                com.yidplus.app.data.Api.http.newCall(req).execute().close()
+            } catch (_: Exception) {
+                // Fire-and-forget: ignore failures.
+            }
+        }.start()
     }
 }
