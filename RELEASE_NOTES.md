@@ -1,3 +1,7 @@
+## 2.28.0
+
+- The app now counts daily app visits (an anonymous install id, once per app open) so the visitor statistics cover app users as well as the website.
+
 ## 2.27.0
 
 - Channels: the verified badge is now green like WhatsApp
