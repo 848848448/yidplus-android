@@ -297,6 +297,7 @@ data class ChForward(val m: ChatMsg) : PageScreen() {
         LaunchedEffect(Unit) { res.load() }
         var q by remember { mutableStateOf("") }
         var busy by remember { mutableStateOf(false) }
+        var cap by remember { mutableStateOf(m.caption.orEmpty()) }
         val sent = remember { mutableStateListOf<String>() }
         val picked = remember { mutableStateListOf<String>() }
         fun forward(to: ChatRoomInfo) {
@@ -308,7 +309,7 @@ data class ChForward(val m: ChatMsg) : PageScreen() {
                         val f = java.io.File(c.cacheDir, "fwd_" + System.nanoTime())
                         Api.http.newCall(okhttp3.Request.Builder().url(m.media!!).build()).execute().use { r -> if (!r.isSuccessful) error("Couldn't fetch the file"); r.body!!.byteStream().use { i -> f.outputStream().use { o -> i.copyTo(o) } } }
                         val mime = when { m.isVoice -> "audio/mp4"; m.isImage -> "image/jpeg"; m.isVideo -> "video/mp4"; else -> "application/octet-stream" }
-                        try { ChatApi.upload(c, to.room.id, null, f, if (m.isVoice) "voice" else m.type.ifBlank { "media" }, m.mediaKey.substringAfterLast('/').ifBlank { "file" }, mime, if (m.isVoice) m.text else m.caption) } finally { f.delete() }
+                        try { ChatApi.upload(c, to.room.id, null, f, if (m.isVoice) "voice" else m.type.ifBlank { "media" }, m.mediaKey.substringAfterLast('/').ifBlank { "file" }, mime, if (m.isVoice) m.text else cap) } finally { f.delete() }
                     } else ChatApi.forwardText(to.room.id, m)
                     sent.add(to.room.id); toast(c, "✅ Forwarded to ${to.room.name}")
                 } catch (e: Exception) { toast(c, "Forward failed: " + Api.friendly(e)) } finally { busy = false }
@@ -319,6 +320,8 @@ data class ChForward(val m: ChatMsg) : PageScreen() {
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), singleLine = true, placeholder = { Text("Search chats") },
                 leadingIcon = { Icon(Sym.Search, null) }, shape = RoundedCornerShape(24.dp), textStyle = TextStyle(fontSize = 16.sp, textDirection = TextDirection.Content))
+            if (m.media != null && !m.isSticker && !m.isVoice) OutlinedTextField(cap, { cap = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), singleLine = true, placeholder = { Text("Add a caption...") },
+                                                                                 shape = RoundedCornerShape(24.dp), textStyle = TextStyle(fontSize = 16.sp, textDirection = TextDirection.Content))
             val l = (res.data ?: emptyList()).filter { it.joined && (!it.room.readOnly || it.canManage) && (q.isBlank() || it.room.name.contains(q.trim(), true)) }
             LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
                 items(l, key = { it.room.id }) { r ->
