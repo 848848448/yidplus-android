@@ -374,7 +374,7 @@ fun ChatScreen(room: Room, inPane: Boolean = false) {
     fun startRec(locked: Boolean) { if (!vr.start(locked)) toast(c, "Can't use the microphone") }
     val micPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) startRec(true) else toast(c, "Allow the microphone to send voice messages") }
     LaunchedEffect(vr.mode) { while (vr.mode == 1 || vr.mode == 2) { delay(100); vr.tick() } }
-    DisposableEffect(room.id) { onDispose { if (vr.mode != 0) vr.finish(false); ChatVoicePlayer.stop(); ChatVoicePlayer.onDone = null } }
+    DisposableEffect(room.id) { onDispose { if (vr.mode != 0) vr.finish(false); ChatVoicePlayer.onDone = null } }
     fun mic(locked: Boolean) {
         if (ContextCompat.checkSelfPermission(c, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startRec(locked) else micPerm.launch(Manifest.permission.RECORD_AUDIO)
     }
