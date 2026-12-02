@@ -304,6 +304,8 @@ private fun AppSettings() {
         }
         RowDivider(64.dp)
         SettingRow(Sym.Info, "About YID PLUS", "Version ${BuildConfig.VERSION_NAME} · privacy · terms") { Nav.open(SettingsAbout()) }
+        RowDivider(64.dp)
+        SettingRow(Sym.PersonAdd, "Invite a friend", "Share YID PLUS with someone you know") { c.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, "Join me on YID PLUS: https://yidplus.com") }, "Invite a friend")) }
     }
     when (pick) {
         "theme" -> SettingsChoiceDialog("Theme", themes, Prefs.theme, { Prefs.setThemeMode(it) }, { pick = null })
