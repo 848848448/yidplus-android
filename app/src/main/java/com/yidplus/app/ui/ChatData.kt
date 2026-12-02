@@ -380,19 +380,24 @@ object ChatVoicePlayer {
     @Volatile private var ready = false
     private fun applySpeed(p: MediaPlayer) { if (Build.VERSION.SDK_INT >= 23) runCatching { val was = p.isPlaying; p.playbackParams = p.playbackParams.setSpeed(speed); if (!was && paused) p.pause() } }
     fun cycleSpeed() { speed = when (speed) { 1f -> 1.5f; 1.5f -> 2f; else -> 1f }; mp?.let { if (it.isPlaying) applySpeed(it) } }
+    private var appCtx: Context? = null
     fun speedLabel(): String = when (speed) { 1.5f -> "1.5x"; 2f -> "2x"; else -> "1x" }
     fun toggle(ctx: Context, id: String, url: String, startAt: Float = 0f) {
-        if (playing == id && mp != null) { if (!ready) return; val p = mp!!; if (p.isPlaying) { p.pause(); paused = true } else { p.start(); applySpeed(p); paused = false }; return }
+        if (playing == id && mp != null) { if (!ready) return; val p = mp!!; if (p.isPlaying) { p.pause(); paused = true; appCtx?.let { com.yidplus.app.VoicePlaybackService.stop(it) } } else { p.start(); applySpeed(p); paused = false; com.yidplus.app.VoicePlaybackService.start(ctx) }; return }
         stop()
         playing = id; paused = false; progress = startAt; ready = false
         val p = MediaPlayer()
         mp = p
+      p.setWakeMode(ctx.applicationContext, android.os.PowerManager.PARTIAL_WAKE_LOCK)
+      p.setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build())
+      appCtx = ctx.applicationContext
+      
         runCatching {
             // Local files (a note just recorded here, a saved clip) need the direct open: the headers variant pipes file://
             // through the content resolver as a non-seekable stream and m4a playback dies (NuPlayer error -38).
             if (url.startsWith("content:") || url.startsWith("file:")) p.setDataSource(ctx.applicationContext, Uri.parse(url))
             else p.setDataSource(ctx.applicationContext, Uri.parse(url), HashMap<String, String>().apply { Api.session()?.let { put("Cookie", "yp_session=$it") } })
-            p.setOnPreparedListener { ready = true; if (startAt > 0f && it.duration > 0) it.seekTo((it.duration * startAt).toInt()); it.start(); applySpeed(it) }
+            p.setOnPreparedListener { ready = true; if (startAt > 0f && it.duration > 0) it.seekTo((it.duration * startAt).toInt()); it.start(); applySpeed(it); com.yidplus.app.VoicePlaybackService.start(ctx) }
             p.setOnCompletionListener { stop(); onDone?.invoke(id) }
             p.setOnErrorListener { _, _, _ -> stop(); true }
             p.prepareAsync()
@@ -405,7 +410,7 @@ object ChatVoicePlayer {
         else toggle(ctx, id, url, f.coerceIn(0f, 0.98f))
     }
     fun tick() { val p = mp ?: return; if (!ready) return; runCatching { if (p.duration > 0) { progress = p.currentPosition.toFloat() / p.duration; position = p.currentPosition / 1000 } } }
-    fun stop() { ready = false; runCatching { mp?.release() }; mp = null; playing = null; paused = false; progress = 0f; position = 0 }
+    fun stop() { ready = false; runCatching { mp?.release() }; mp = null; playing = null; paused = false; progress = 0f; position = 0; appCtx?.let { com.yidplus.app.VoicePlaybackService.stop(it) }; appCtx = null }
 }
 
 class ChatVoiceRecorder(private val ctx: Context) {
