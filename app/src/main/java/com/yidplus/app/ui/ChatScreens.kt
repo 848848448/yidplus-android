@@ -131,7 +131,7 @@ fun ChatScreen(room: Room, inPane: Boolean = false) {
     var error by remember { mutableStateOf<String?>(null) }
     var loaded by remember { mutableStateOf(false) }
     var text by rememberSaveable(room.id) { mutableStateOf(ChDrafts.get(c, room.id)) }
-    var sel by remember { mutableState(TextRange.Zero) }
+    var sel by remember { mutableStateOf(TextRange.Zero) }
     var sending by remember { mutableStateOf(false) }
     var replyTo by remember(room.id) { mutableStateOf<ChatMsg?>(null) }
     var editing by remember(room.id) { mutableStateOf<ChatMsg?>(null) }
@@ -651,7 +651,7 @@ LaunchedEffect(room.id, msgs.size, loaded) {
                 }
                 CsOptsBadge(scheduleAt, disappear) { scheduleAt = null; disappear = 0 }
                 val mention = remember(text, sel) { mentionQuery(text, sel.end) }
-                if (room.isGroup && vr.mode == 0 && mention != null) CsMentionPopup(info?.members.orEmpty(), mention.second) { m -> val (newText, newCursor) = insertMention(text, mention.first, sel.end, m.nick); text = newText; sel = TextRange(newCursor) }
+                if (isGroup && vr.mode == 0 && mention != null) CsMentionPopup(info?.members.orEmpty(), mention.second) { m -> val (newText, newCursor) = insertMention(text, mention.first, sel.end, m.nick); text = newText; sel = TextRange(newCursor) }
                 if (vr.mode == 2 || vr.mode == 3) CsLockedBar(vr, onDelete = { stopRec(false) }, onSend = { stopRec(true) })
                 else Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 4.dp, vertical = if (compact && (WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0)) 2.dp else 5.dp), verticalAlignment = Alignment.Bottom) {
                     if (vr.mode == 1) Box(Modifier.weight(1f)) { CsHoldBar(vr) }
