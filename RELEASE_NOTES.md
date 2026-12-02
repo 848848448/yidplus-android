@@ -1,4 +1,11 @@
-## 2.28.0
+## 2.29.0
+
+- Voice notes keep playing when you leave the chat or turn the screen off
+- Composer: formatting buttons (bold, italic, strikethrough, monospace) for selected text, and @-mention autocomplete in group chats
+- Forwarding a photo, video or file now offers an "Add a caption..." field, pre-filled with the original caption
+- Settings: a new "Invite a friend" row in Help to share YID PLUS with someone
+
+  ## 2.28.0
 
 - The app now counts daily app visits (an anonymous install id, once per app open) so the visitor statistics cover app users as well as the website.
 
