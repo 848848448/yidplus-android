@@ -53,6 +53,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -75,6 +76,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -129,6 +131,7 @@ fun ChatScreen(room: Room, inPane: Boolean = false) {
     var error by remember { mutableStateOf<String?>(null) }
     var loaded by remember { mutableStateOf(false) }
     var text by rememberSaveable(room.id) { mutableStateOf(ChDrafts.get(c, room.id)) }
+    var sel by remember { mutableState(TextRange.Zero) }
     var sending by remember { mutableStateOf(false) }
     var replyTo by remember(room.id) { mutableStateOf<ChatMsg?>(null) }
     var editing by remember(room.id) { mutableStateOf<ChatMsg?>(null) }
@@ -647,6 +650,8 @@ LaunchedEffect(room.id, msgs.size, loaded) {
                     ChIcon(Sym.Close, "Cancel", { if (editing != null) text = ""; editing = null; replyTo = null }, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 CsOptsBadge(scheduleAt, disappear) { scheduleAt = null; disappear = 0 }
+                val mention = remember(text, sel) { mentionQuery(text, sel.end) }
+                if (room.isGroup && vr.mode == 0 && mention != null) CsMentionPopup(info?.members.orEmpty(), mention.second) { m -> val (newText, newCursor) = insertMention(text, mention.first, sel.end, m.nick); text = newText; sel = TextRange(newCursor) }
                 if (vr.mode == 2 || vr.mode == 3) CsLockedBar(vr, onDelete = { stopRec(false) }, onSend = { stopRec(true) })
                 else Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 4.dp, vertical = if (compact && (WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0)) 2.dp else 5.dp), verticalAlignment = Alignment.Bottom) {
                     if (vr.mode == 1) Box(Modifier.weight(1f)) { CsHoldBar(vr) }
@@ -655,11 +660,11 @@ LaunchedEffect(room.id, msgs.size, loaded) {
                         emojiOpen = !emojiOpen; attachOpen = false; if (emojiOpen) kb?.hide() else kb?.show()
                     }, tint = MaterialTheme.colorScheme.onSurfaceVariant, focus = emojiFocus, rightTo = inputFocus)
                     if (compact) CsCompactField(Modifier.weight(1f), text, { text = it }, (WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0), inputFocus, emojiFocus, attachFocus) { sendText() }
-                    else TextField(text, { text = it }, Modifier.weight(1f).heightIn(min = if (compact && (WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0)) 40.dp else 52.dp).focusRequester(inputFocus).csComposerEscape(text, emojiFocus, attachFocus), placeholder = { Text("Message", fontSize = if (compact) 17.sp else 16.sp) }, maxLines = 5,
+                    else CsComposerField(text, { text = it }, Modifier.weight(1f).heightIn(min = if (compact && (WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0)) 40.dp else 52.dp).focusRequester(inputFocus).csComposerEscape(text, emojiFocus, attachFocus), placeholder = { Text("Message", fontSize = if (compact) 17.sp else 16.sp) }, maxLines = 5,
                         textStyle = TextStyle(fontSize = if (compact) 17.sp else 16.sp, textDirection = TextDirection.Content, color = MaterialTheme.colorScheme.onSurface), shape = RoundedCornerShape(24.dp),
                         colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
                             focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant),
-                        keyboardOptions = KeyboardOptions(imeAction = if (ClLocal.enterSends(c)) ImeAction.Send else ImeAction.Default), keyboardActions = KeyboardActions(onSend = { sendText() }))
+                        keyboardOptions = KeyboardOptions(imeAction = if (ClLocal.enterSends(c)) ImeAction.Send else ImeAction.Default), keyboardActions = KeyboardActions(onSend = { sendText() }), onSelectionChange = { sel = it })
                     if (editing == null) ChIcon(Sym.AttachFile, "Attach", { attachOpen = !attachOpen; emojiOpen = false }, tint = MaterialTheme.colorScheme.onSurfaceVariant, focus = attachFocus, leftTo = inputFocus)
                     if (editing == null && text.isBlank()) Box(Modifier.size(44.dp).clip(CircleShape)
                         .combinedClickable(onClick = { photoCamOpen = true }, onLongClick = { shootNote() }), contentAlignment = Alignment.Center) {
