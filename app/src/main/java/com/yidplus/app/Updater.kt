@@ -102,6 +102,7 @@ object Updater {
             )
         } finally { c.disconnect() }
     }.onFailure { Log.w(TAG, "feed", it) }.getOrNull()
+    }
 
     /** Ask the site which release this session should get, or null on any failure. */
     private suspend fun fetchServerUpdate(): UpdateInfo? = try {
