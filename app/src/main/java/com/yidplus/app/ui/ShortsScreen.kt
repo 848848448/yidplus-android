@@ -146,7 +146,7 @@ enum class ShortsTab(val label: String) { ForYou("For You"), Following("Followin
 /** The feeds live as long as the app, so going back to Shorts is instant and keeps your place. */
 object Feeds {
     var tab by mutableStateOf(ShortsTab.ForYou)
-    var srcOff by mutableStateOf(false)
+    var feedOff by mutableStateOf(false)
     /** People whose own video list was fetched for the Following tab this session (so a person with no videos is not asked again and again). */
     val followFetched = HashSet<String>()
     /** Following's own repost check (poster fingerprint + length, as ShortFeed.vet does for For You): videos found to repeat an earlier one are hidden from Following. */
@@ -261,23 +261,23 @@ class ShortFeed(private val src: Boolean) {
             } else {
                 if (items.isEmpty() && stage == 0) {
                     val cached = withContext(Dispatchers.IO) { Disk.read("shorts-first") }
-                    if (cached != null) { SoShortTopics.learn(cached); items.addAll(Clip.srcPage(cached).filter(::fresh)) }
+                    if (cached != null) { SoShortTopics.learn(cached); items.addAll(Clip.feedPage(cached).filter(::fresh)) }
                 }
                 val path = when (stage) {
-                    0 -> "/api/src-shorts?n=8"
-                    1 -> "/api/src-shorts"
-                    else -> cursor?.let { "/api/src-shorts?before=" + URLEncoder.encode(it, "UTF-8") }
+                    0 -> "/api/feed?n=8"
+                    1 -> "/api/feed"
+                    else -> cursor?.let { "/api/feed?before=" + URLEncoder.encode(it, "UTF-8") }
                 }
                 if (path == null) { end = true; return }
                 val j = Api.get(path)
-                if (j.optBoolean("off")) { Feeds.srcOff = true; end = true; items.clear(); return }
+                if (j.optBoolean("off")) { Feeds.feedOff = true; end = true; items.clear(); return }
                 SoShortTopics.learn(j)
-                Feeds.srcOff = false
+                Feeds.feedOff = false
                 if (stage == 0) withContext(Dispatchers.IO) { Disk.write("shorts-first", j) }
                 cursor = j.strOrNull("next")
                 stage = if (stage == 0 && !j.optBoolean("more")) 2 else stage + 1
                 val watched = withContext(Dispatchers.IO) { Feeds.seenSet() }
-                val page = Clip.srcPage(j).filter(::fresh).sortedBy { if (it.video in watched) 1 else 0 }
+                val page = Clip.feedPage(j).filter(::fresh).sortedBy { if (it.video in watched) 1 else 0 }
                 val counted = withContext(Dispatchers.IO) { counts(page) }
                 items.addAll(counted)
                 if (cursor == null && stage >= 2) end = true
@@ -291,7 +291,7 @@ class ShortFeed(private val src: Boolean) {
         return try {
             val out = ArrayList<Clip>()
             for (chunk in page.chunked(60)) {
-                val j = Api.get("/api/src-react?ids=" + chunk.joinToString(",") { it.key })
+                val j = Api.get("/api/feed-react?ids=" + chunk.joinToString(",") { it.key })
                 val likes = j.optJSONObject("likes") ?: JSONObject(); val cm = j.optJSONObject("comments") ?: JSONObject()
                 val mine = j.optJSONArray("mine")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: emptySet()
                 chunk.forEach { s -> out.add(s.copy(likes = likes.optInt(s.key), comments = cm.optInt(s.key), liked = s.key in mine || (Session.me == null && s.key in localLikes))) }
@@ -314,7 +314,7 @@ fun ShortsScreen() {
     val c = ctx()
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { Feeds.loadPrefs(c) }
-    LaunchedEffect(Feeds.srcOff) { if (Feeds.srcOff && (Feeds.tab == ShortsTab.ForYou || Feeds.tab == ShortsTab.Following)) Feeds.tab = ShortsTab.Uploads }
+    LaunchedEffect(Feeds.feedOff) { if (Feeds.feedOff && (Feeds.tab == ShortsTab.ForYou || Feeds.tab == ShortsTab.Following)) Feeds.tab = ShortsTab.Uploads }
     val tab = Feeds.tab
     val feed = if (tab == ShortsTab.Uploads) Feeds.uploads else Feeds.forYou
     val base: List<Clip> = when (tab) {
@@ -337,7 +337,7 @@ fun ShortsScreen() {
     var followRetry by remember { mutableIntStateOf(0) }
     var followLoading by remember { mutableStateOf(false) }
     var followFailed by remember { mutableIntStateOf(0) }
-    val followDir = remember { com.yidplus.app.data.Store.res("/api/src-shorts?creators", ::soVideoChannels) }
+    val followDir = remember { com.yidplus.app.data.Store.res("/api/feed?creators", ::soVideoChannels) }
     LaunchedEffect(tab, Feeds.follows.size, Net.online, followRetry) {
         if (tab != ShortsTab.Following || Feeds.follows.isEmpty()) return@LaunchedEffect
         val missing = Feeds.follows.toList().filter { it !in Feeds.followFetched }
@@ -363,8 +363,8 @@ fun ShortsScreen() {
         val v = Nav.shortsDeepLink ?: return@LaunchedEffect
         Nav.shortsDeepLink = null
         runCatching {
-            val j = Api.get("/api/src-shorts?v=" + URLEncoder.encode(v, "UTF-8"))
-            Clip.srcPage(j).firstOrNull()?.let { s -> Feeds.tab = ShortsTab.ForYou; Feeds.forYou.items.removeAll { it.key == s.key }; Feeds.forYou.items.add(0, s) }
+            val j = Api.get("/api/feed?v=" + URLEncoder.encode(v, "UTF-8"))
+            Clip.feedPage(j).firstOrNull()?.let { s -> Feeds.tab = ShortsTab.ForYou; Feeds.forYou.items.removeAll { it.key == s.key }; Feeds.forYou.items.add(0, s) }
         }
     }
 
@@ -486,7 +486,7 @@ fun ShortsScreen() {
             try {
                 if (s.fromSrc) {
                     if (Session.me == null) Feeds.forYou.saveLocalLike(s.key, on)
-                    else Api.post("/api/src-react", JSONObject().put("vid", s.key).put("like", on))
+                    else Api.post("/api/feed-react", JSONObject().put("vid", s.key).put("like", on))
                 } else {
                     if (Session.me == null) { toast(c, "Sign in to like Uploads"); Feeds.uploads.update(s); return@launch }
                     Api.put("/api/shorts", JSONObject().put("id", s.key).put("like", on))
@@ -508,7 +508,7 @@ fun ShortsScreen() {
     }
     fun togglePause() { paused = !paused; player.playWhenReady = !paused }
     fun go(d: Int) { val t = (pager.currentPage + d).coerceIn(0, maxOf(0, items.size - 1)); scope.launch { pager.animateScrollToPage(t) } }
-    val tabs = ShortsTab.values().filter { !(Feeds.srcOff && (it == ShortsTab.ForYou || it == ShortsTab.Following)) }
+    val tabs = ShortsTab.values().filter { !(Feeds.feedOff && (it == ShortsTab.ForYou || it == ShortsTab.Following)) }
 
     // The keypad mode can switch on after this screen opened (touch first, then the first D-pad press): show the hint then too, once.
     LaunchedEffect(Keys.keypad) { if (Keys.keypad && !Prefs.keypadHintSeen) showHint = true }
