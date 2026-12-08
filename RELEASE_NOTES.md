@@ -1,3 +1,9 @@
+## 2.30.0
+
+- Sign-in is now required in the app.
+- Staged update delivery for testers.
+- Internal improvements.
+
 ## 2.29.0
 
 - Voice notes keep playing when you leave the chat or turn the screen off
