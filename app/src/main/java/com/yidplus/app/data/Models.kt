@@ -82,7 +82,7 @@ data class Clip(val key: String, val fromSrc: Boolean, val video: String, val po
                  val likes: Int, val comments: Int, val liked: Boolean, val shareId: String, val at: String?) {
     val shareUrl get() = if (fromSrc) "${Api.BASE}/shorts?v=" + java.net.URLEncoder.encode(shareId, "UTF-8") else "${Api.BASE}/shorts#$key"
     companion object {
-        fun srcPage(j: JSONObject): List<Clip> {
+        fun feedPage(j: JSONObject): List<Clip> {
             val creators = j.optJSONObject("creators") ?: JSONObject()
             return j.optJSONArray("items").objects().map { it ->
                 val cr = creators.optJSONObject(it.str("cr"))
