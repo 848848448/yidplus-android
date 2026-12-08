@@ -114,7 +114,7 @@ fun AppRoot(onExit: () -> Unit) {
                     if (SiteConfig.maintenance) Notice(SiteConfig.maintenanceMessage)
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         holder.SaveableStateProvider(Nav.tab.name) {
-                            if (SiteConfig.guestOff && Session.me == null && Nav.tab != Tab.Profile) GuestGate() else
+                            if (Session.me == null && Nav.tab != Tab.Profile) GuestGate() else
                             when (Nav.tab) {
                                 Tab.Home -> if (twoPane) TwoPane({ HomeScreen() }, { Nav.homeDetail?.let { key(it.ch.username) { ChannelScreen(it.ch, inPane = true) } } ?: EmptyPane("Pick a channel") }) else HomeScreen()
                                 Tab.Chats -> if (twoPane) TwoPane({ ChatsScreen() }, { Nav.chatDetail?.let { key(it.room.id) { ChatScreen(it.room, inPane = true) } } ?: EmptyPane("Pick a chat") }) else ChatsScreen()
