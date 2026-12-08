@@ -29,6 +29,7 @@ import androidx.work.WorkerParameters
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import com.yidplus.app.data.Api
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -76,8 +77,15 @@ object Updater {
         throw IllegalStateException("too many redirects")
     }
 
-    /** Blocking. Null when offline or the feed can't be read. */
-    fun fetch(): UpdateInfo? = runCatching {
+    /** Suspending. First asks the site which release this session should get, then falls back to the GitHub feed. Null when neither can be reached. */
+    suspend fun fetch(): UpdateInfo? {
+        // Tester-aware first: the site answers /api/app-update with the channel for
+        // the signed-in session (test channel for testers, stable for everyone else).
+        // Api.get sends the app's session cookie with the call, so the site knows
+        // which channel this user is on. Any failure returns null and we fall back
+        // to the GitHub feed below.
+        fetchServerUpdate()?.let { return it }
+        return runCatching {
         val c = open(FEED)
         try {
             check(c.responseCode == 200) { "feed answered ${c.responseCode}" }
@@ -94,6 +102,20 @@ object Updater {
             )
         } finally { c.disconnect() }
     }.onFailure { Log.w(TAG, "feed", it) }.getOrNull()
+
+    /** Ask the site which release this session should get, or null on any failure. */
+    private suspend fun fetchServerUpdate(): UpdateInfo? = try {
+        val j = Api.get("/api/app-update")
+        val code = j.optLong("versionCode", 0L)
+        val name = j.optString("versionName", "")
+        val apk = j.optString("apk", "")
+        val sha = j.optString("sha256", "")
+        if (code <= 0L || name.isBlank() || apk.isBlank() || sha.isBlank()) null
+        else if (!apk.startsWith("https://github.com/" + BuildConfig.UPDATE_REPO + "/releases/download/")) null
+        else UpdateInfo(code, name, apk, sha.lowercase(), 0L, j.optString("notes", ""))
+    } catch (_: Exception) {
+        null
+    }
 
     fun installedCode(ctx: Context): Long = runCatching {
         PackageInfoCompat.getLongVersionCode(ctx.packageManager.getPackageInfo(ctx.packageName, 0))
