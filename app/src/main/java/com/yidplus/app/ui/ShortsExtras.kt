@@ -316,7 +316,7 @@ internal fun SoShortCommentsSheet(s: Clip, onDismiss: () -> Unit, onCount: (Int)
         loading = true
         try {
             if (s.fromSrc) {
-                val j = Api.get("/api/src-comments?vid=" + URLEncoder.encode(s.key, "UTF-8"))
+                val j = Api.get("/api/feed-comments?vid=" + URLEncoder.encode(s.key, "UTF-8"))
                 canDelete = j.optBoolean("can_delete")
                 list.clear(); list.addAll(j.optJSONArray("comments").objects().map { Comment(it.str("id"), it.str("user_id"), it.str("nickname"), Api.abs(it.strOrNull("photo")), it.str("text"),
                     it.optLong("t").takeIf { t -> t > 0 }?.let { t -> java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date(t)) }, it.optBoolean("mine")) })
@@ -333,7 +333,7 @@ internal fun SoShortCommentsSheet(s: Clip, onDismiss: () -> Unit, onCount: (Int)
         text = ""
         scope.launch {
             try {
-                if (s.fromSrc) Api.post("/api/src-comments", JSONObject().put("vid", s.key).put("text", t))
+                if (s.fromSrc) Api.post("/api/feed-comments", JSONObject().put("vid", s.key).put("text", t))
                 else Api.post("/api/shorts/comments", JSONObject().put("short_id", s.key).put("text", t))
                 load()
             } catch (e: Exception) { toast(c, Api.friendly(e)); text = t }
@@ -357,7 +357,7 @@ internal fun SoShortCommentsSheet(s: Clip, onDismiss: () -> Unit, onCount: (Int)
                                 Text(cm.text, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content, textAlign = TextAlign.Left))
                             }
                             if (s.fromSrc && (cm.mine || canDelete)) IconBtn(Sym.Delete, "Delete", {
-                                scope.launch { runCatching { Api.delete("/api/src-comments?vid=" + URLEncoder.encode(s.key, "UTF-8") + "&id=" + URLEncoder.encode(cm.id, "UTF-8")) }; load() } }, size = 32.dp)
+                                scope.launch { runCatching { Api.delete("/api/feed-comments?vid=" + URLEncoder.encode(s.key, "UTF-8") + "&id=" + URLEncoder.encode(cm.id, "UTF-8")) }; load() } }, size = 32.dp)
                         }
                     }
                 }
@@ -374,7 +374,7 @@ internal fun SoShortCommentsSheet(s: Clip, onDismiss: () -> Unit, onCount: (Int)
     }
 }
 
-/** Who liked one video — avatars and names, newest first. Source videos only (/api/src-react?likers). */
+/** Who liked one video — avatars and names, newest first. Source videos only (/api/feed-react?likers). */
 private data class SoLiker(val id: String, val nick: String, val photo: String?, val verified: Boolean)
 
 @Composable
@@ -385,7 +385,7 @@ internal fun SoLikersSheet(s: Clip, onDismiss: () -> Unit) {
     LaunchedEffect(s.key) {
         loading = true
         try {
-            val j = Api.get("/api/src-react?likers=" + URLEncoder.encode(s.key, "UTF-8"))
+            val j = Api.get("/api/feed-react?likers=" + URLEncoder.encode(s.key, "UTF-8"))
             list.clear(); list.addAll(j.optJSONArray("likers").objects().map {
                 SoLiker(it.str("id"), it.str("nickname"), Api.abs(it.strOrNull("photo_url")), it.optBoolean("verified"))
             })
