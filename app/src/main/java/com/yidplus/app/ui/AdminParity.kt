@@ -30,7 +30,7 @@ import com.yidplus.app.data.objects
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-/** Admin parity (2.31.1): native screens for web admin panels that were missing in the app.
+/** Admin parity (2.31.2): native screens for web admin panels that were missing in the app.
  *  Every page here uses only endpoints that already exist on the server. */
 
 /** Small action pill (wraps AdminPill). */
@@ -64,7 +64,7 @@ class AdminGrowthPage : PageScreen() {
             }
           }
         }
-        val perDay = d.optJSONArray("per_day").objects().map { JSONObject().put("day", it.optString("date")).put("count", it.optInt("count")) }
+        val perDay = d.optJSONArray("per_day").objects().map { JSONObject().put("day", it.optString("day")).put("count", it.optInt("count")) }
         if (perDay.isNotEmpty()) SettingsCard("New members (30 days)") {
           Box(Modifier.padding(12.dp)) { GrowthBars(perDay) }
         }
