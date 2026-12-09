@@ -34,7 +34,7 @@ import com.yidplus.app.data.objects
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-/** Admin parity (2.31.1), part 2: diagnostics, god mode, calls, ad submissions, export,
+/** Admin parity (2.31.2), part 2: diagnostics, god mode, calls, ad submissions, export,
  *  storage health, site tools, block IP and user detail. Uses only existing server endpoints. */
 
 @Composable
@@ -160,7 +160,7 @@ class AdminCallsPage : PageScreen() {
             if (i > 0) RowDivider(14.dp)
             Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
               Text(call.optString("caller_nick").ifBlank { call.optString("name").ifBlank { "Call" } } + " - " + call.optString("callee_nick"), color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-              Text(call.optString("type") + "  -  started " + ago(call.optString("started_at").ifBlank { null }), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              Text(call.optString("kind") + "  -  started " + ago(call.optString("created_at").ifBlank { null }), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
           }
         }
@@ -170,7 +170,7 @@ class AdminCallsPage : PageScreen() {
             if (i > 0) RowDivider(14.dp)
             Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
               Text(call.optString("caller_nick").ifBlank { call.optString("name").ifBlank { "Call" } } + " - " + call.optString("callee_nick"), color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
-              Text(call.optString("type") + "  -  " + ago(call.optString("ended_at").ifBlank { call.optString("started_at").ifBlank { null } }), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              Text(call.optString("kind") + "  -  " + ago(call.optString("created_at").ifBlank { call.optString("updated_at").ifBlank { null } }), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
           }
         }
@@ -288,16 +288,16 @@ class AdminSiteToolsPage : PageScreen() {
   @Composable override fun Content() {
     val c = ctx(); val scope = rememberCoroutineScope()
     var emailVerify by remember { mutableStateOf(false) }
-    var guestMode by remember { mutableStateOf(false) }
+    var guestMode by remember { mutableStateOf(false) }; var loadFailed by remember { mutableStateOf(false) }
     var loaded by remember { mutableStateOf(false) }
     suspend fun load() {
-      runCatching { Api.get("/api/admin/email-verify-toggle") }.onSuccess { emailVerify = it.optInt("enabled") == 1 || it.optBoolean("enabled") }
-      runCatching { Api.get("/api/admin/guest-mode") }.onSuccess { guestMode = it.optInt("enabled") == 1 || it.optBoolean("enabled") }
-      loaded = true
+      val ok1 = runCatching { Api.get("/api/admin/email-verify-toggle") }.onSuccess { emailVerify = it.optInt("enabled") == 1 || it.optBoolean("enabled") }.isSuccess
+      val ok2 = runCatching { Api.get("/api/admin/guest-mode") }.onSuccess { guestMode = it.optInt("enabled") == 1 || it.optBoolean("enabled") }.isSuccess
+      if (ok1 || ok2) loaded = true else loadFailed = true
     }
     LaunchedEffect(Unit) { load() }
     SettingsPage("Site tools", sub = "Views, email checks and guest mode") {
-      if (!loaded) SettingsHint("Loading...")
+      if (loadFailed) SettingsHint("Could not load site tools. Check your connection and reopen this page.") else if (!loaded) SettingsHint("Loading...")
       if (loaded) {
         SettingsCard("Views") {
           Column(Modifier.padding(12.dp)) {
