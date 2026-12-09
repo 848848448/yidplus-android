@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -73,7 +74,7 @@ class AdminPage : PageScreen() {
         val statsRes = remember { Res("/api/admin/stats") { it } }
         val nowRes = remember { Res("/api/admin/insights") { it } }
         var flags by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-        var allowFor by remember { mutableStateOf<String?>(null) }
+        var allowFor by remember { mutableStateOf<Triple<String, String, String>?>(null) }
         var section by remember { mutableStateOf<String?>(null) }
         var srcShorts by remember { mutableStateOf<Boolean?>(null) }
         val stats = statsRes.data?.optJSONObject("stats")
@@ -251,7 +252,7 @@ class AdminPage : PageScreen() {
                     Text("Switch " + f.second + " off?")
                     Text("This hides that tab for everyone, in the app and on the site.", Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                 }
-            }, confirmButton = { TextButton({ scope.launch { runCatching { Api.post("/api/settings", JSONObject().put("key", f.first).put("value", "0")) }.onSuccess { flags = flags + (f.first to "0"); allowFor = null }.onFailure { toast(c, Api.friendly(it)) } } }, { Text("Hide it") }) }, dismissButton = { TextButton({ allowFor = null }) { Text("Keep it on") } })
+            }, confirmButton = { TextButton({ scope.launch { runCatching { Api.post("/api/settings", JSONObject().put("key", f.first).put("value", "0")) }.onSuccess { flags = flags + (f.first to "0"); allowFor = null }.onFailure { toast(c, Api.friendly(it)) } } }, content = { Text("Hide it") }) }, dismissButton = { TextButton({ allowFor = null }) { Text("Keep it on") } })
         }
     }
 }
