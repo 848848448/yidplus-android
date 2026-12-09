@@ -50,9 +50,10 @@ class AdminChannelsPage : PageScreen() {
     @Composable override fun Content() {
         val c = ctx()
         val scope = rememberCoroutineScope()
-        val res = remember { Res("/api/channels?limit=5000") { it } }
+        val res = remember { Res("/api/admin/channels") { it } }
         val gone = remember { mutableStateListOf<String>() }
         val ver = remember { mutableStateMapOf<String, Boolean>() }
+        val hid = remember { mutableStateMapOf<String, Boolean>() }
         var del by remember { mutableStateOf<JSONObject?>(null) }
     var confirmHideAll by remember { mutableStateOf(false) }
     var confirmRestoreAll by remember { mutableStateOf(false) }
@@ -72,6 +73,7 @@ class AdminChannelsPage : PageScreen() {
             items(list, key = { it.str("id") }) { ch ->
                 val id = ch.str("id")
                 val verified = ver[id] ?: (ch.optInt("verified") == 1 || ch.optBoolean("verified"))
+                val hidden = hid[id] ?: (ch.optInt("hidden") == 1 || ch.optBoolean("hidden"))
                 val name = ch.str("nickname").ifBlank { ch.str("name") }
                 Surface(color = MaterialTheme.colorScheme.surface) {
                     Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -80,12 +82,18 @@ class AdminChannelsPage : PageScreen() {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("@$name", style = MaterialTheme.typography.titleMedium.merge(TextStyle(textDirection = TextDirection.Ltr)), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                                 if (verified) Icon(Sym.Verified, "Verified", tint = BadgeGreen, modifier = Modifier.padding(start = 4.dp).size(16.dp))
+                                if (hidden) Text("Hidden", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(start = 4.dp))
                             }
                             Text(adminN(ch.optInt("followers")) + " followers · " + adminN(ch.optInt("total_views")) + " views", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                         }
                         AdminPill(if (verified) "Unverify" else "Verify", if (verified) MaterialTheme.colorScheme.onSurfaceVariant else BadgeGreen, modifier = if (ch === list.first()) Modifier.firstFocus() else Modifier) {
                             adminDo(c, scope, if (!verified) "✅ Verified!" else "Unverified", { ver[id] = !verified }) {
                                 Api.put("/api/admin/users", JSONObject().put("id", ch.str("owner_id")).put("verified", !verified))
+                            }
+                        }
+                        AdminPill(if (hidden) "Unhide" else "Hide", if (hidden) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error) {
+                            adminDo(c, scope, if (!hidden) "Channel hidden" else "Channel unhidden", { hid[id] = !hidden }) {
+                                Api.post("/api/admin/channels", JSONObject().put("id", ch.str("id")).put("hidden", !hidden))
                             }
                         }
                         IconBtn(Sym.Delete, "Delete channel", { del = ch }, tint = MaterialTheme.colorScheme.error)
