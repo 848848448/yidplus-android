@@ -115,7 +115,7 @@ fun SoSiteChannelsList(query: String, sort: Int, header: (@Composable () -> Unit
     val pins = remember(ClLocal.chPinVersion, Session.me?.id) { ClLocal.chPins(c) }
     val q = query.trim()
     val shown = if (q.length >= 2) (found + all.orEmpty().filter { it.name.contains(q, true) || it.bio.contains(q, true) }).distinctBy { it.ownerId }
-        else when (sort) { 1 -> all.orEmpty().sortedByDescending { parseTime(it.lastPostAt) ?: 0L }; 2 -> all.orEmpty().filter { it.verified }; else -> all.orEmpty() }.sortedWith(compareByDescending<SoSiteChannel> { "ch:" + it.ownerId in pins })
+        else when (sort) { 1 -> all.orEmpty().sortedByDescending { parseTime(it.lastPostAt) ?: 0L }; 2 -> all.orEmpty().filter { it.verified }; 3 -> all.orEmpty().sortedBy { it.name.lowercase() }; else -> all.orEmpty() }.sortedWith(compareByDescending<SoSiteChannel> { "ch:" + it.ownerId in pins })
     when {
         all == null && res.error != null -> Problem(res.error!!, res.offline, { scope.launch { res.load(true) } })
         all == null -> SoSkeleton()
