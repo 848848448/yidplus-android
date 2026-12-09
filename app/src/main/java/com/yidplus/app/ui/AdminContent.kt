@@ -41,7 +41,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 // ── Member channels (admin.js buildChannelsMgrPanel: GET /api/channels; verify = PUT /api/admin/users {id: owner_id, verified};
-//    delete = DELETE /api/channels?id=) ─────────────────────────────────────────────────────────────────────────────
+//    delete = DELETE /api/channels?id=; privacy = PUT /api/channels {owner_id, privacy}; hide all / restore all = POST /api/admin/nuclear {category: 'channels', action: 'hide' | 'restore'}) ─────────────────────────────────────────────────────────────────────────────
 
 class AdminChannelsPage : PageScreen() {
     override val perfName = "AdminChannels"
@@ -54,8 +54,18 @@ class AdminChannelsPage : PageScreen() {
         val gone = remember { mutableStateListOf<String>() }
         val ver = remember { mutableStateMapOf<String, Boolean>() }
         var del by remember { mutableStateOf<JSONObject?>(null) }
+    var confirmHideAll by remember { mutableStateOf(false) }
+    var confirmRestoreAll by remember { mutableStateOf(false) }
+    var privacyTarget by remember { mutableStateOf<JSONObject?>(null) }
+    var privacyNow by remember { mutableStateOf<String?>(null) }
         var q by remember { mutableStateOf("") }
-        AdminList("Channels", sub = "Member channels", res = res, tick = 0, header = { AdminSearchField(q, { q = it }, "Search channels") }) { d ->
+        AdminList("Channels", sub = "Member channels", res = res, tick = 0, header = {
+      AdminSearchField(q, { q = it }, "Search channels")
+      if (adminIsOwner) {
+        TextButton(onClick = { confirmHideAll = true }) { Text("Hide all channels") }
+        TextButton(onClick = { confirmRestoreAll = true }) { Text("Restore all channels") }
+      }
+    }) { d ->
             val ql = q.trim().lowercase()
             val list = d.optJSONArray("channels").objects().filter { it.str("id") !in gone && (ql.isEmpty() || it.str("nickname").lowercase().contains(ql) || it.str("name").lowercase().contains(ql)) }
             if (list.isEmpty()) item { EmptyNote(Sym.Campaign, "No channels yet", modifier = Modifier.fillMaxWidth().padding(top = 40.dp)) }
@@ -79,12 +89,74 @@ class AdminChannelsPage : PageScreen() {
                             }
                         }
                         IconBtn(Sym.Delete, "Delete channel", { del = ch }, tint = MaterialTheme.colorScheme.error)
+            TextButton(onClick = { privacyTarget = ch; privacyNow = null; scope.launch { privacyNow = runCatching { Api.get("/api/channels?owner_id=" + Uri.encode(ch.str("owner_id"))) }.getOrNull()?.optJSONObject("channel")?.strOrNull("privacy") } }) { Text("Privacy") }
                     }
                 }
                 HorizontalDivider(Modifier.padding(start = 76.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
             }
         }
-        del?.let { ch ->
+        if (confirmHideAll) {
+      AlertDialog(
+        onDismissRequest = { confirmHideAll = false },
+        title = { Text("Hide all channels") },
+        text = { Text("Hide every channel from everyone? This is the same as Hide all in the web admin panel. You can restore them all afterwards.") },
+        confirmButton = {
+          TextButton(onClick = {
+            confirmHideAll = false
+            adminDo(c, scope, "All channels hidden") {
+              Api.post("/api/admin/nuclear", JSONObject().put("category", "channels").put("action", "hide"))
+              res.load(force = true)
+            }
+          }) { Text("Hide all") }
+        },
+        dismissButton = { TextButton(onClick = { confirmHideAll = false }) { Text("Cancel") } }
+      )
+    }
+    if (confirmRestoreAll) {
+      AlertDialog(
+        onDismissRequest = { confirmRestoreAll = false },
+        title = { Text("Restore all channels") },
+        text = { Text("Show every hidden channel again? This is the same as Restore all in the web admin panel.") },
+        confirmButton = {
+          TextButton(onClick = {
+            confirmRestoreAll = false
+            adminDo(c, scope, "All channels restored") {
+              Api.post("/api/admin/nuclear", JSONObject().put("category", "channels").put("action", "restore"))
+              res.load(force = true)
+            }
+          }) { Text("Restore all") }
+        },
+        dismissButton = { TextButton(onClick = { confirmRestoreAll = false }) { Text("Cancel") } }
+      )
+    }
+    if (privacyTarget != null) {
+      AlertDialog(
+        onDismissRequest = { privacyTarget = null },
+        title = { Text("Channel privacy") },
+        text = { Text("Who can see this channel? Current: " + (privacyNow ?: "loading...")) },
+        confirmButton = {
+          TextButton(onClick = {
+            val target = privacyTarget!!
+            privacyTarget = null
+            adminDo(c, scope, "Saved") {
+              Api.put("/api/channels", JSONObject().put("owner_id", target.str("owner_id")).put("privacy", "public"))
+              res.load(force = true)
+            }
+          }) { Text("Public") }
+        },
+        dismissButton = {
+          TextButton(onClick = {
+            val target = privacyTarget!!
+            privacyTarget = null
+            adminDo(c, scope, "Saved") {
+              Api.put("/api/channels", JSONObject().put("owner_id", target.str("owner_id")).put("privacy", "followers_only"))
+              res.load(force = true)
+            }
+          }) { Text("Followers only") }
+        }
+      )
+    }
+    del?.let { ch ->
             val nick = ch.str("nickname")
             SettingsConfirmDialog("Delete channel @$nick?", "This cannot be undone.", "Delete", danger = true, onOk = {
                 adminDo(c, scope, "🗑 Deleted", { gone.add(ch.str("id")) }) { Api.delete("/api/channels?id=" + Uri.encode(ch.str("id"))) }
