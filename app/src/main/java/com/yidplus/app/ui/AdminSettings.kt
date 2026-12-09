@@ -159,7 +159,7 @@ class AdminSettingsPage : PageScreen() {
         Text("Loading...", modifier = Modifier.padding(16.dp))
       } else if (error != null) {
         Text(error!!, modifier = Modifier.padding(16.dp))
-        PrimaryButton("Try again") { load() }
+        PrimaryButton("Try again", { load() })
       } else {
         val s = settings ?: JSONObject()
         SettingsCard("Toggles") {
@@ -315,11 +315,11 @@ class AdminAppUpdatesPage : PageScreen() {
         Text("Loading...", modifier = Modifier.padding(16.dp))
       } else if (error != null) {
         Text(error!!, modifier = Modifier.padding(16.dp))
-        PrimaryButton("Try again") { load() }
+        PrimaryButton("Try again", { load() })
       } else {
         SettingsCard("Test build") { AdminBuildInfo(test) }
         SettingsCard("Stable build") { AdminBuildInfo(stable) }
-        PrimaryButton("Load latest build") { confirmLoad = true }
+        PrimaryButton("Load latest build", { confirmLoad = true })
         Spacer(Modifier.height(8.dp))
         PrimaryButton("Release to everyone", { confirmPromote = true }, enabled = canPromote)
         if (!canPromote) {
@@ -473,7 +473,7 @@ class AdminAdsControlPage : PageScreen() {
         Text("Loading...", modifier = Modifier.padding(16.dp))
       } else if (error != null) {
         Text(error!!, modifier = Modifier.padding(16.dp))
-        PrimaryButton("Try again") { load() }
+        PrimaryButton("Try again", { load() })
       } else {
         val s = settings ?: JSONObject()
         SettingsCard("Ads") {
