@@ -18,6 +18,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import com.yidplus.app.data.Api
 import com.yidplus.app.data.Res
 import com.yidplus.app.data.Session
@@ -76,8 +78,8 @@ class AdminPage : PageScreen() {
         var srcShorts by remember { mutableStateOf<Boolean?>(null) }
         val stats = statsRes.data?.optJSONObject("stats")
         val now = nowRes.data
-        val isOwner = Session.user()?.role == "owner"
-        val isAdmin = Session.user()?.role in listOf("owner", "admin_super")
+        val isOwner = adminIsOwner
+        val isAdmin = adminIsOwner || Session.me?.role == "admin_super"
         LaunchedEffect(Unit) {
             runCatching { Api.get("/api/settings") }.onSuccess {
                 val m = mutableMapOf<String, String>()
@@ -89,18 +91,18 @@ class AdminPage : PageScreen() {
         val sec = section
         if (sec != null) {
             Nav.open(when (sec) {
-                "users" -> AdminUsersPage { section = null }
-                "channels" -> AdminChannelsPage { section = null }
-                "verify" -> AdminVerifyPage { section = null }
-                "settings" -> AdminSettingsPage { section = null }
-                "ads-control" -> AdminAdsControlPage { section = null }
-                "app-update" -> AdminAppUpdatePage { section = null }
-                "broadcast" -> AdminBroadcastPage { section = null }
-                "telegram" -> AdminTelegramPage { section = null }
-                "reports" -> AdminReportsPage { section = null }
-                "warnings" -> AdminWarningsPage { section = null }
-                "leaderboard" -> AdminLeaderboardPage { section = null }
-                "bad-words" -> AdminBadWordsPage { section = null }
+                "users" -> AdminUsersPage()
+                "channels" -> AdminChannelsPage()
+                "verify" -> AdminVerifyPage()
+                "settings" -> AdminSettingsPage()
+                "ads-control" -> AdminAdsControlPage()
+                "app-update" -> AdminAppUpdatesPage()
+                "broadcast" -> AdminBroadcastPage()
+                "telegram" -> AdminTelegramPage()
+                "reports" -> AdminReportsPage()
+                "warnings" -> AdminWebPage("warnings")
+                "leaderboard" -> AdminWebPage("leaderboard")
+                "bad-words" -> AdminBadWordsPage()
                 "maintenance" -> AdminMaintenancePage()
                 "announcements" -> AdminAnnouncementsPage()
                 "invite-codes" -> AdminInviteCodesPage()
@@ -221,11 +223,14 @@ class AdminPage : PageScreen() {
             }
             // ── More tools: native pages in the app, the rest on the website ──
             if (isOwner) SettingsCard("More tools") {
-                AdminSectionList(webSections.map { it.second }, webSections.map { it.third }) { i -> section = webSections[i].first }
+                webSections.forEachIndexed { i, (id, label, icon) ->
+                    if (i > 0) RowDivider(64.dp)
+                    SettingRow(icon, label, null) { section = id }
+                }
             }
             // ── Your role ──
             SettingsCard("Your role") {
-                val role = Session.user()?.role ?: "member"
+                val role = Session.me?.role ?: "member"
                 val label = when (role) {
                     "owner" -> "👑 Owner"
                     "admin_super" -> "🛡 Super admin"
