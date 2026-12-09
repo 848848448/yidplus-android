@@ -370,7 +370,7 @@ class SettingsEditProfile : PageScreen() {
                 Text(if (busy) "Saving…" else "SAVE", Modifier.tap(RoundedCornerShape(8.dp)) { if (!busy) save() }.padding(horizontal = 14.dp, vertical = 10.dp),
                     color = Color.White, style = MaterialTheme.typography.labelLarge)
             }
-            Column(Modifier.weight(1f).verticalScroll(scrollState ?: rememberScrollState())) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                     Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
                         // Cover + photo, like the site's profile page.
