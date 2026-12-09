@@ -1,3 +1,8 @@
+## 2.31.1
+
+- Channels: hide or unhide one channel at a time. The Channels admin screen now lists every channel, including hidden ones (marked Hidden), and each channel has a Hide / Unhide button.
+- Admin: the app admin now matches the web admin. New native screens: Growth, Featured posts, Shorts, Statuses and Music moderation, Chat watch, AI settings, Access control, Hide / restore everything, Ads submissions, God-mode feed, Calls, Diagnostics, Health, Export, Site tools, Block IP, and User detail.
+
 ## 2.31.0
 
 - Admin: native App settings, App updates and Ads control screens for the owner, in the app instead of the web admin panel.
