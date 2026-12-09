@@ -78,7 +78,7 @@ fun HomeScreen() {
     BackHandler(enabled = searching) { kb?.hide(); searching = false; q = "" }
     val list = res.data
     LaunchedEffect(list) { if (list != null) { Perf.shown("Home"); Badges.channels = list.filter { it.joined }.sumOf { it.unread } } }
-    val views = listOf("Telegram", "Joined", "Members", "Recent", "Videos")
+    val views = listOf("Telegram", "Joined", "Members", "Recent", "Videos", "A-Z")
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         if (searching) Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
@@ -103,7 +103,7 @@ fun HomeScreen() {
         }
         Box(Modifier.weight(1f)) {
             if (view == 4) SoVideoChannelsList(if (searching) q else "")
-            else if (view >= 2) SoSiteChannelsList(if (searching) q else "", if (view == 3) 1 else 0, header = { SoVideoStrip { view = 4; runCatching { Api.app.getSharedPreferences("social", 0).edit().putInt("chView", 4).apply() } } })
+            else if (view >= 2) SoSiteChannelsList(if (searching) q else "", when (view) { 3 -> 1; 5 -> 3; else -> 0 }, header = { SoVideoStrip { view = 4; runCatching { Api.app.getSharedPreferences("social", 0).edit().putInt("chView", 4).apply() } } })
             else PullToRefreshBox(isRefreshing = pulling, onRefresh = { scope.launch { pulling = true; res.load(force = true); pulling = false } }, modifier = Modifier.fillMaxSize()) {
                 when {
                     list == null && res.error != null -> Problem(res.error!!, res.offline, { scope.launch { res.load(true) } })
