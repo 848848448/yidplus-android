@@ -102,7 +102,8 @@ fun SoSiteChannelRow(ch: SoSiteChannel, first: Boolean = false) {
 @Composable
 fun SoSiteChannelsList(query: String, sort: Int, header: (@Composable () -> Unit)? = null) {
     val scope = rememberCoroutineScope()
-    val res = remember(Session.me?.id) { Store.res("/api/channels?limit=400", SoSiteChannel::list) }
+    // Like the website, ask for every channel (the server clamps limit to 500).
+  val res = remember(Session.me?.id) { Store.res("/api/channels?limit=5000", SoSiteChannel::list) }
     LaunchedEffect(res, SoRefresh.tick) { res.load(force = SoRefresh.tick > 0) }
     val found = remember { mutableStateListOf<SoSiteChannel>() }
     LaunchedEffect(query) {
