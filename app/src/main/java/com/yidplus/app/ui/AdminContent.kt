@@ -50,7 +50,7 @@ class AdminChannelsPage : PageScreen() {
     @Composable override fun Content() {
         val c = ctx()
         val scope = rememberCoroutineScope()
-        val res = remember { Res("/api/channels") { it } }
+        val res = remember { Res("/api/channels?limit=5000") { it } }
         val gone = remember { mutableStateListOf<String>() }
         val ver = remember { mutableStateMapOf<String, Boolean>() }
         var del by remember { mutableStateOf<JSONObject?>(null) }
