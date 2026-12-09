@@ -128,7 +128,7 @@ class AdminGodModePage : PageScreen() {
       }
     }
     del?.let { item ->
-      SettingsConfirmDialog("Delete this item?", item.optString("title").ifBlank { item.optString("text") }, "Delete", danger = true,
+      SettingsConfirmDialog("Delete this item?", item.optString("title").ifBlank { item.optString("text") }, "Delete", danger = true, onDismiss = { del = null },
         onOk = { del = null; scope.launch { runCatching { Api.delete("/api/admin/god-feed?id=" + item.optString("id")) }.onSuccess { load(query) }.onFailure { toast(c, Api.friendly(it)) } } })
     }
   }
