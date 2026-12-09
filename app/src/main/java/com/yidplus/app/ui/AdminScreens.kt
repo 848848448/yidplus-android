@@ -132,7 +132,7 @@ class AdminPage : PageScreen() {
                     RowDivider(64.dp)
                     SettingRow(Sym.Podcasts, "Broadcast", "A message to every member, with a phone notification") { Nav.open(AdminBroadcastPage()) }
                     RowDivider(64.dp)
-                    SettingRow(Sym.Block, "Word filter", "Words and phrases blurred for everyone") { Nav.open(AdminBadWordsPage()) }
+                    SettingRow(Sym.Block, "Word filter", "Words and phrases blurred for everyone") { Nav.open(AdminBadWordsPage()) }; RowDivider(64.dp); SettingRow(Sym.Settings, "App settings", "Toggles and site settings") { Nav.open(AdminSettingsPage()) }; RowDivider(64.dp); SettingRow(Sym.SystemUpdate, "App updates", "Test builds, testers and releases") { Nav.open(AdminAppUpdatesPage()) }; RowDivider(64.dp); SettingRow(Sym.Sell, "Ads control", "Ads switches and overlay caps") { Nav.open(AdminAdsControlPage()) }
                 }
             }
             // ── Features (admin.js buildFeaturesPanel / toggleFeature: PUT /api/settings {key, value:'on'|'off'}) ──
