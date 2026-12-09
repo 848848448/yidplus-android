@@ -33,7 +33,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 /**
- * Native admin screens (2.31.0): App settings, App updates and Ads control.
+ * Native admin screens (2.31.2): App settings, App updates and Ads control.
  *
  * They use the same endpoints as the web admin panel, and no server endpoint
  * was changed or added for them:
@@ -45,8 +45,8 @@ import org.json.JSONObject
  * the screens are only linked from the admin area, and the owner-only ones
  * are only linked for the owner (and co-owner where the server allows it).
  */
-private fun adminSettingOn(value: String?): Boolean =
-  value == "1" || value.equals("true", ignoreCase = true) || value == "on" || value == "yes"
+internal fun adminSettingOn(value: String?, defaultOn: Boolean = false): Boolean = when (value?.lowercase()) { "1", "true", "on", "yes" -> true; "0", "false", "off", "no" -> false; else -> defaultOn }
+  
 
 private fun adminSettingIsBool(value: String?): Boolean =
   value == "1" || value == "0" || value.equals("true", ignoreCase = true) ||
@@ -68,7 +68,7 @@ private fun AdminNoAccess(text: String) {
 
 @Composable
 private fun AdminBuildInfo(build: JSONObject?) {
-  if (build == null) {
+  if (build == null || build.optInt("versionCode") == 0) {
     Text("No build yet", modifier = Modifier.padding(16.dp, 8.dp))
     return
   }
@@ -154,7 +154,7 @@ class AdminSettingsPage : PageScreen() {
       Triple("email_verify_intro", "Verification email intro", "First line of the verification email")
     )
 
-    SettingsPage("App settings", sub = "Site settings, same as the web admin panel") {
+    SettingsPage("App settings", sub = "Site settings, same as the web admin panel", scrollState = AdminScroll.adminSettings) {
       if (loading) {
         Text("Loading...", modifier = Modifier.padding(16.dp))
       } else if (error != null) {
@@ -165,9 +165,9 @@ class AdminSettingsPage : PageScreen() {
         SettingsCard("Toggles") {
           toggles.forEachIndexed { i, (key, label, sub) ->
             if (i > 0) RowDivider()
-            val on = adminSettingOn(s.strOrNull(key))
+            val on = adminSettingOn(s.strOrNull(key), defaultOn = key != "welcome_enabled")
             SettingRow(Sym.Settings, label, sub, value = if (on) "On" else "Off") {
-              saveSetting(key, if (on) "off" else "on")
+              saveSetting(key, adminSettingWrite(!on, s.strOrNull(key)))
             }
           }
           val known = (toggles.map { it.first } + fields.map { it.first }).toSet()
@@ -183,7 +183,7 @@ class AdminSettingsPage : PageScreen() {
             RowDivider()
             val on = adminSettingOn(s.strOrNull(key))
             SettingRow(Sym.Settings, adminPrettyKey(key), null, value = if (on) "On" else "Off") {
-              saveSetting(key, if (on) "off" else "on")
+              saveSetting(key, adminSettingWrite(!on, s.strOrNull(key)))
             }
           }
         }
@@ -310,7 +310,7 @@ class AdminAppUpdatesPage : PageScreen() {
     val canPromote = testCode > stableCode && testCode > 0
     val testName = test?.strOrNull("versionName") ?: "?"
 
-    SettingsPage("App updates", sub = "Test builds and releases") {
+    SettingsPage("App updates", sub = "Test builds and releases", scrollState = AdminScroll.appUpdates) {
       if (loading) {
         Text("Loading...", modifier = Modifier.padding(16.dp))
       } else if (error != null) {
@@ -466,9 +466,9 @@ class AdminAdsControlPage : PageScreen() {
       Triple("ads_cap_minutes", "Overlay gap", "Minutes between overlay ads"),
       Triple("ads_cap_per_day", "Overlay ads per day", "Max overlay ads per person per day")
     )
-    val capDefaults = mapOf("ads_cap_minutes" to "30", "ads_cap_per_day" to "4")
+    
 
-    SettingsPage("Ads control", sub = "Switches and caps, same as the web admin panel") {
+    SettingsPage("Ads control", sub = "Switches and caps, same as the web admin panel", scrollState = AdminScroll.adsControl) {
       if (loading) {
         Text("Loading...", modifier = Modifier.padding(16.dp))
       } else if (error != null) {
@@ -488,10 +488,10 @@ class AdminAdsControlPage : PageScreen() {
         SettingsCard("Overlay caps") {
           caps.forEachIndexed { i, (key, label, sub) ->
             if (i > 0) RowDivider()
-            val current = s.strOrNull(key) ?: capDefaults[key] ?: ""
+            val current = s.strOrNull(key) ?: "Not set"
             SettingRow(Sym.Sell, label, sub, value = current) {
               editCap = key
-              draft = current
+              draft = s.strOrNull(key) ?: ""
             }
           }
         }
@@ -533,3 +533,6 @@ class AdminAdsControlPage : PageScreen() {
     }
   }
 }
+
+/** Write a bool setting in the vocabulary the key already uses ("on"/"off", "1"/"0" or "true"/"false"), so the web admin reads back what the app wrote. */
+internal fun adminSettingWrite(on: Boolean, current: String?): String = when (current?.lowercase()) { "on", "off" -> if (on) "on" else "off"; "1", "0" -> if (on) "1" else "0"; else -> if (on) "true" else "false" }
