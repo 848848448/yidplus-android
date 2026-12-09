@@ -131,7 +131,7 @@ class AdminShortsModPage : PageScreen() {
       }
     }
     del?.let { s ->
-      SettingsConfirmDialog("Remove this short?", s.optString("caption"), "Remove", danger = true,
+      SettingsConfirmDialog("Remove this short?", s.optString("caption"), "Remove", danger = true, onDismiss = { del = null },
         onOk = { del = null; scope.launch { runCatching { Api.delete("/api/shorts?id=" + s.optString("id")) }.onSuccess { load() }.onFailure { toast(c, Api.friendly(it)) } } })
     }
   }
@@ -164,7 +164,7 @@ class AdminStatusesModPage : PageScreen() {
       }
     }
     del?.let { s ->
-      SettingsConfirmDialog("Remove this status?", s.optString("text"), "Remove", danger = true,
+      SettingsConfirmDialog("Remove this status?", s.optString("text"), "Remove", danger = true, onDismiss = { del = null },
         onOk = { del = null; scope.launch { runCatching { Api.put("/statuses", JSONObject().put("action", "delete").put("id", s.opt("id"))) }.onSuccess { load() }.onFailure { toast(c, Api.friendly(it)) } } })
     }
   }
@@ -201,7 +201,7 @@ class AdminMusicModPage : PageScreen() {
       }
     }
     del?.let { t ->
-      SettingsConfirmDialog("Remove this track?", t.optString("title"), "Remove", danger = true,
+      SettingsConfirmDialog("Remove this track?", t.optString("title"), "Remove", danger = true, onDismiss = { del = null },
         onOk = { del = null; scope.launch { runCatching { Api.delete("/api/music?id=" + t.optString("id")) }.onSuccess { load() }.onFailure { toast(c, Api.friendly(it)) } } })
     }
   }
@@ -246,7 +246,7 @@ class AdminChatWatchPage : PageScreen() {
       }
     }
     del?.let { r ->
-      SettingsConfirmDialog("Delete this room?", r.optString("name").ifBlank { r.optString("nick") }, "Delete", danger = true,
+      SettingsConfirmDialog("Delete this room?", r.optString("name").ifBlank { r.optString("nick") }, "Delete", danger = true, onDismiss = { del = null },
         onOk = { del = null; scope.launch { runCatching { Api.delete("/api/admin/room-control?room_id=" + r.optString("id")) }.onSuccess { load() }.onFailure { toast(c, Api.friendly(it)) } } })
     }
   }
