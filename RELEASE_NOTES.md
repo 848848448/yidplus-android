@@ -1,3 +1,10 @@
+## 2.31.0
+
+- Admin: native App settings, App updates and Ads control screens for the owner, in the app instead of the web admin panel.
+- App updates: see the test and stable builds, add or remove testers, load the latest build, and release a newer test build to everyone.
+- Ads control: master switch, per-placement switches, house ads, self-serve and reports switches, and overlay caps.
+- Shorts: when the last video in the catalog ends, playback now wraps to the first video instead of replaying the last one.
+
 ## 2.30.0
 
 - Sign-in is now required in the app.
