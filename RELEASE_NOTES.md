@@ -4,6 +4,7 @@
 - App updates: see the test and stable builds, add or remove testers, load the latest build, and release a newer test build to everyone.
 - Ads control: master switch, per-placement switches, house ads, self-serve and reports switches, and overlay caps.
 - Channels: hide all or restore all channels, and set a channel's privacy (public or followers only), from the Channels admin page.
+- Channels list: the Channels screen now loads every channel, like the website, instead of stopping at 400.
 - Shorts: when the last video in the catalog ends, playback now wraps to the first video instead of replaying the last one.
 
 ## 2.30.0
