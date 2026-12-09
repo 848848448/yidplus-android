@@ -140,7 +140,7 @@ class AdminPage : PageScreen() {
             })
             section = null
         }
-        SettingsPage("Admin", sub = "Manage the site") {
+        SettingsPage("Admin", sub = "Manage the site", scrollState = AdminScroll.adminHub) {
             // ── Right now ──
             SettingsCard("Right now") {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { if (stats == null && now == null && (statsRes.error != null || nowRes.error != null)) Text("Could not load live numbers. Check your connection and reopen Admin.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -253,7 +253,7 @@ class AdminPage : PageScreen() {
                     Text("Switch " + f.second + " off?")
                     Text("This hides that tab for everyone, in the app and on the site.", Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                 }
-            }, confirmButton = { TextButton({ scope.launch { runCatching { Api.post("/api/settings", JSONObject().put("key", f.first).put("value", "0")) }.onSuccess { flags = flags + (f.first to "0"); allowFor = null }.onFailure { toast(c, Api.friendly(it)) } } }, content = { Text("Hide it") }) }, dismissButton = { TextButton({ allowFor = null }) { Text("Keep it on") } })
+            }, confirmButton = { TextButton({ scope.launch { runCatching { Api.post("/api/settings", JSONObject().put("key", f.first).put("value", "off")) }.onSuccess { flags = flags + (f.first to "off"); allowFor = null }.onFailure { toast(c, Api.friendly(it)) } } }, content = { Text("Hide it") }) }, dismissButton = { TextButton({ allowFor = null }) { Text("Keep it on") } })
         }
     }
 }
