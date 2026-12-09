@@ -37,10 +37,10 @@ private val featureFlags = listOf(
     Triple("feat_channels", "Channels", "The Channels / explore tab"),
     Triple("feat_guest", "Guest mode", "Let people browse without an account"),
 )
-private val featureIcons = mapOf("feat_shorts" to Sym.Movie, "feat_music" to Sym.MusicNote, "feat_status" to Sym.Star,
-    "feat_channels" to Sym.Explore, "feat_guest" to Sym.Person)
-
-/** The website-only sections (admin.js ADMIN_NAV ids), opened on the site's page at that section. */
+private val featureIcons = mapOf("feat_shorts" to Sym.Movie, "feat_music" to Sym.MusicNote, "feat_status" to Sym.Chat, "feat_channels" to Sym.Explore, "feat_guest" to Sym.Person)
+/** The website-only sections (admin.js ADMIN_NAV ids), opened on the site's page at that section. *
+ *  Most sections now have a native page in the app (AdminParity.kt / AdminParity2.kt);
+ *  ids with no native page still open on the website. */
 private val webSections = listOf(
     Triple("analytics", "Analytics", Sym.Insights), Triple("announcements", "Announcements", Sym.Campaign),
     Triple("support-chats", "Support chats", Sym.SupportAgent), Triple("feedback", "Feedback", Sym.Feedback),
@@ -50,6 +50,15 @@ private val webSections = listOf(
     Triple("banned-devices", "Banned devices", Sym.Block), Triple("ad-exempt", "Ad-Free", Sym.Sell),
     Triple("diagnostics", "Health check", Sym.Insights), Triple("security", "Attacks", Sym.Shield),
     Triple("ip-logs", "IP logs", Sym.Public),
+    Triple("growth", "Growth", Sym.Insights), Triple("featured", "Featured", Sym.Star),
+    Triple("shorts-mod", "Shorts", Sym.Movie), Triple("statuses-mod", "Statuses", Sym.Chat),
+    Triple("music-mod", "Music", Sym.MusicNote), Triple("chat-watch", "Chat watch", Sym.Chat),
+    Triple("ai", "AI", Sym.Insights), Triple("access-control", "Access control", Sym.Shield),
+    Triple("nuclear", "Nuclear", Sym.Block), Triple("export", "Export", Sym.Public),
+    Triple("ads-submissions", "Ad submissions", Sym.Sell), Triple("god-mode", "God mode", Sym.People),
+    Triple("calls", "Calls", Sym.Devices), Triple("health", "Storage", Sym.Insights),
+    Triple("site-tools", "Site tools", Sym.Build), Triple("block-ip", "Block IP", Sym.Block),
+    Triple("user-detail", "User detail", Sym.People),
 )
 
 class AdminPage : PageScreen() {
@@ -63,188 +72,223 @@ class AdminPage : PageScreen() {
         val nowRes = remember { Res("/api/admin/insights") { it } }
         var flags by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
         var allowFor by remember { mutableStateOf<String?>(null) }
-        // null = still reading, false = the site didn't answer: the switches then stay locked, so nothing is saved from a wrong picture.
-        var flagsOk by remember { mutableStateOf<Boolean?>(null) }
-        var flagsTry by remember { mutableIntStateOf(0) }
-        // The outside-videos switch (admin.js src switch): GET /api/src-shorts?switch=1 → {enabled}; POST {enabled} to change. null = still reading.
-        var srcOn by remember { mutableStateOf<Boolean?>(null) }
-        LaunchedEffect(Unit) {
-            if (SettingsProfile.demo) { srcOn = true; return@LaunchedEffect }
-            runCatching { Api.get("/api/src-shorts?switch=1").optBoolean("enabled") }.onSuccess { srcOn = it }
-        }
-        LaunchedEffect(Unit) {
-            if (SettingsProfile.demo) {
-                statsRes.data = JSONObject().put("stats", JSONObject().put("users", 1834).put("new_today", 12).put("online", 47).put("shorts", 3120).put("messages", 98210).put("channels", 64).put("open_reports", 2))
-                flags = mapOf("feat_music" to "off"); flagsOk = true; return@LaunchedEffect
-            }
-            launch { statsRes.load(force = true) }
-            launch { nowRes.load(force = true) }
-        }
-        LaunchedEffect(flagsTry) {
-            if (SettingsProfile.demo) return@LaunchedEffect
-            runCatching { Api.get("/api/settings").optJSONObject("settings") ?: error("no settings") }
-                .onSuccess { j -> flags = j.keys().asSequence().filter { it.startsWith("feat_") }.associateWith { j.optString(it) }; flagsOk = true }
-                .onFailure { flagsOk = false }
-        }
-        val s = statsRes.data?.optJSONObject("stats")
+        var section by remember { mutableStateOf<String?>(null) }
+        var srcShorts by remember { mutableStateOf<Boolean?>(null) }
+        val stats = statsRes.data?.optJSONObject("stats")
         val now = nowRes.data
-        val owner = adminIsOwner
-        val role = when { Session.me?.isOwner == true || Session.me?.role == "owner" -> "👑 Owner"; Session.me?.role == "admin_super" -> "🛡 Super admin"; SettingsProfile.demo -> "👑 Owner"; else -> "🔒 Moderator" }
-        SettingsPage("Admin", sub = "$role · YID PLUS control center") {
-            // ── Right now (admin.js _loadNow: GET /api/admin/insights) ──
+        val isOwner = Session.user()?.role == "owner"
+        val isAdmin = Session.user()?.role in listOf("owner", "admin_super")
+        LaunchedEffect(Unit) {
+            runCatching { Api.get("/api/settings") }.onSuccess {
+                val m = mutableMapOf<String, String>()
+                it.optJSONObject("settings")?.let { s -> s.keys().forEach { k -> m[k] = s.optString(k) } }
+                flags = m
+            }
+            runCatching { Api.get("/api/admin/app-config") }.onSuccess { srcShorts = it.optBoolean("src_on") }
+        }
+        val sec = section
+        if (sec != null) {
+            Nav.open(when (sec) {
+                "users" -> AdminUsersPage { section = null }
+                "channels" -> AdminChannelsPage { section = null }
+                "verify" -> AdminVerifyPage { section = null }
+                "settings" -> AdminSettingsPage { section = null }
+                "ads-control" -> AdminAdsControlPage { section = null }
+                "app-update" -> AdminAppUpdatePage { section = null }
+                "broadcast" -> AdminBroadcastPage { section = null }
+                "telegram" -> AdminTelegramPage { section = null }
+                "reports" -> AdminReportsPage { section = null }
+                "warnings" -> AdminWarningsPage { section = null }
+                "leaderboard" -> AdminLeaderboardPage { section = null }
+                "bad-words" -> AdminBadWordsPage { section = null }
+                "maintenance" -> AdminMaintenancePage()
+                "announcements" -> AdminAnnouncementsPage()
+                "invite-codes" -> AdminInviteCodesPage()
+                "audit-logs" -> AdminAuditLogsPage()
+                "analytics" -> AdminAnalyticsPage()
+                "feedback" -> AdminFeedbackPage()
+                "support-chats" -> AdminSupportPage()
+                "ads" -> AdminAdsPage()
+                "badges" -> AdminBadgesPage()
+                "sessions" -> AdminSessionsPage()
+                "banned-devices" -> AdminBannedDevicesPage()
+                "ad-exempt" -> AdminAdFreePage()
+                "diagnostics" -> AdminHealthPage()
+                "security" -> AdminSecurityPage()
+                "ip-logs" -> AdminIpLogsPage()
+                "growth" -> AdminGrowthPage()
+                "featured" -> AdminFeaturedPage()
+                "shorts-mod" -> AdminShortsModPage()
+                "statuses-mod" -> AdminStatusesModPage()
+                "music-mod" -> AdminMusicModPage()
+                "chat-watch" -> AdminChatWatchPage()
+                "ai" -> AdminAiPage()
+                "access-control" -> AdminAccessPage()
+                "nuclear" -> AdminNuclearPage()
+                "export" -> AdminExportPage()
+                "ads-submissions" -> AdminAdsSubmissionsPage()
+                "god-mode" -> AdminGodModePage()
+                "calls" -> AdminCallsPage()
+                "health" -> AdminStoragePage()
+                "site-tools" -> AdminSiteToolsPage()
+                "block-ip" -> AdminBlockIpPage()
+                "user-detail" -> AdminUserDetailPage()
+                else -> AdminWebPage(sec)
+            })
+            section = null
+        }
+        SettingsPage("Admin", sub = "Manage the site") {
+            // ── Right now ──
             SettingsCard("Right now") {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Tile(now?.optInt("online_now") ?: s?.optInt("online") ?: 0, "Online", Modifier.weight(1f), live = true)
-                        Tile(now?.optInt("active_sessions") ?: 0, "Sessions", Modifier.weight(1f))
-                        Tile(now?.optInt("total_users") ?: s?.optInt("users") ?: 0, "Members", Modifier.weight(1f))
+                        Tile(stats?.optInt("online") ?: now?.optInt("online_now") ?: 0, "Online", Modifier.weight(1f), live = true)
+                        Tile(now?.optInt("total_sessions") ?: 0, "Sessions", Modifier.weight(1f))
+                        Tile(now?.optInt("total_users") ?: stats?.optInt("users") ?: 0, "Members", Modifier.weight(1f))
+                        Tile(stats?.optInt("new_today") ?: 0, "New today", Modifier.weight(1f))
                     }
-                    if (s != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Tile(s.optInt("new_today"), "New today", Modifier.weight(1f)); Tile(s.optInt("shorts"), "Shorts", Modifier.weight(1f))
-                        Tile(s.optInt("messages"), "Messages", Modifier.weight(1f))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Tile(stats?.optInt("shorts") ?: 0, "Shorts", Modifier.weight(1f))
+                        Tile(stats?.optInt("messages") ?: 0, "Messages", Modifier.weight(1f))
+                        Tile(now?.optInt("online_now") ?: 0, "Online", Modifier.weight(1f), live = true)
+                        Tile(stats?.optInt("new_today") ?: 0, "New today", Modifier.weight(1f))
                     }
-                    val online = now?.optJSONArray("online_users").objects()
-                    if (online.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
-                        items(online.take(30), key = { it.str("id") }) { u ->
-                            Column(Modifier.width(56.dp).tap(RoundedCornerShape(10.dp)) { Nav.open(AdminUserPage(u.str("id"), u.toString())) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                                Avatar(Api.abs(u.strOrNull("photo_url")), u.str("nickname").ifBlank { "?" }, 44.dp)
-                                Text(u.str("nickname"), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    }
-                    val growth = now?.optJSONArray("growth").objects()
-                    if (growth.isNotEmpty()) GrowthBars(growth)
                 }
             }
-            // ── The sections the app has natively ──
+            val growth = now?.optJSONArray("growth")?.objects().orEmpty()
+            if (growth.isNotEmpty()) SettingsCard("New members (14 days)") { Box(Modifier.padding(12.dp)) { GrowthBars(growth) } }
+            // ── Manage ──
             SettingsCard("Manage") {
-                SettingRow(Sym.People, "Users", "Search, verify, mute, block, roles", value = s?.optInt("users")?.takeIf { it > 0 }?.let { adminN(it) }, modifier = Modifier.firstFocus()) { Nav.open(AdminUsersPage()) }
-                RowDivider(64.dp)
-                val rep = s?.optInt("open_reports") ?: 0
-                SettingRow(Sym.Flag, "Reports", if (rep > 0) "$rep open" else "Nothing open", value = if (rep > 0) rep.toString() else null) { Nav.open(AdminReportsPage()) }
-                RowDivider(64.dp)
-                SettingRow(Sym.Verified, "Verification requests", "Approve or deny the ✅ mark") { Nav.open(AdminVerifyPage()) }
-                if (owner) {
-                    RowDivider(64.dp)
-                    SettingRow(Sym.Campaign, "Channels", "Member channels: verify or delete", value = s?.optInt("channels")?.takeIf { it > 0 }?.toString()) { Nav.open(AdminChannelsPage()) }
-                    RowDivider(64.dp)
-                    SettingRow(Sym.Send, "Telegram channels", "Add or remove the channels in the Channels tab") { Nav.open(AdminTelegramPage()) }
-                    RowDivider(64.dp)
-                    SettingRow(Sym.Podcasts, "Broadcast", "A message to every member, with a phone notification") { Nav.open(AdminBroadcastPage()) }
-                    RowDivider(64.dp)
-                    SettingRow(Sym.Block, "Word filter", "Words and phrases blurred for everyone") { Nav.open(AdminBadWordsPage()) }; RowDivider(64.dp); SettingRow(Sym.Settings, "App settings", "Toggles and site settings") { Nav.open(AdminSettingsPage()) }; RowDivider(64.dp); SettingRow(Sym.SystemUpdate, "App updates", "Test builds, testers and releases") { Nav.open(AdminAppUpdatesPage()) }; RowDivider(64.dp); SettingRow(Sym.Sell, "Ads control", "Ads switches and overlay caps") { Nav.open(AdminAdsControlPage()) }
-                }
+                AdminRow("Users", "Search, verify, mute, block, roles", Sym.People) { section = "users" }
+                RowDivider(14.dp)
+                AdminRow("Channels", "Verify, hide, privacy, delete", Sym.Podcasts) { section = "channels" }
+                RowDivider(14.dp)
+                AdminRow("Verify requests", "Approve or reject badges", Sym.Verified) { section = "verify" }
+                RowDivider(14.dp)
+                AdminRow("Settings", "Registration, welcome, email", Sym.Settings) { section = "settings" }
+                RowDivider(14.dp)
+                AdminRow("Ads control", "Switches and daily cap", Sym.Sell) { section = "ads-control" }
+                RowDivider(14.dp)
+                AdminRow("App updates", "New version, what's new", Sym.Devices) { section = "app-update" }
+                RowDivider(14.dp)
+                AdminRow("Broadcast", "Announce, schedule, email", Sym.Campaign) { section = "broadcast" }
+                RowDivider(14.dp)
+                AdminRow("Telegram channels", "Add, edit, delete", Sym.Send) { section = "telegram" }
+                RowDivider(14.dp)
+                AdminRow("Reports", "Open reports and appeals", Sym.Flag) { section = "reports" }
+                RowDivider(14.dp)
+                AdminRow("Warnings", "Warn a member", Sym.Flag) { section = "warnings" }
+                RowDivider(14.dp)
+                AdminRow("Leaderboard", "Top shorts, music, chatters", Sym.MilitaryTech) { section = "leaderboard" }
+                RowDivider(14.dp)
+                AdminRow("Word filter", "Blocked words and phrases", Sym.Block) { section = "bad-words" }
             }
-            // ── Features (admin.js buildFeaturesPanel / toggleFeature: PUT /api/settings {key, value:'on'|'off'}) ──
+            // ── Features ──
             SettingsCard("Features") {
-                featureFlags.forEachIndexed { i, (key, label, desc) ->
-                    if (i > 0) RowDivider(64.dp)
-                    val on = flags[key] != "off"
-                    SettingRow(featureIcons[key] ?: Sym.Star, label, desc + if (!owner) " · owner only" else "", switch = on) {
-                        if (!owner) { toast(c, "Only the owner can change this"); return@SettingRow }
-                        if (flagsOk != true) { toast(c, "Couldn't read the current switches from yidplus.com yet. Trying again…"); flagsTry++; return@SettingRow }
-                        val v = if (on) "off" else "on"
-                        flags = flags + (key to v)
-                        scope.launch {
-                            runCatching { if (!SettingsProfile.demo) Api.put("/api/settings", JSONObject().put("key", key).put("value", v)) }
-                                .onSuccess { toast(c, if (v == "on") "✅ Enabled" else "🚫 Disabled"); SiteConfig.refresh() }
-                                .onFailure { flags = flags + (key to if (on) "on" else "off"); toast(c, Api.friendly(it)) }
+                featureFlags.forEachIndexed { i, f ->
+                    if (i > 0) RowDivider(14.dp)
+                    val on = flags[f.first] == "1"
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(featureIcons[f.first] ?: Sym.Movie, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+                        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                            Text(f.second, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            Text(f.third, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                    }
-                    if (!on && owner) Text("Who can still see it: " + (flags[key + "_allow"]?.ifBlank { null } ?: "nobody") + " · change",
-                        Modifier.fillMaxWidth().tap(RoundedCornerShape(0.dp)) { allowFor = key }.padding(start = 64.dp, end = 16.dp, bottom = 10.dp),
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                }
-                if (owner) {
-                    RowDivider(64.dp)
-                    val so = srcOn
-                    SettingRow(Sym.Movie, "Outside videos", when (so) { null -> "Checking…"; true -> "Shown in Shorts (For You / Following)"; else -> "Off · only members' uploads show" }, switch = so == true) {
-                        if (so == null) { toast(c, "Still reading the current setting…"); return@SettingRow }
-                        val v = !so; srcOn = v
-                        scope.launch {
-                            runCatching { if (!SettingsProfile.demo) Api.post("/api/src-shorts", JSONObject().put("enabled", v)) }
-                                .onSuccess { toast(c, if (v) "✅ Outside videos on" else "🚫 Outside videos off") }
-                                .onFailure { srcOn = so; toast(c, Api.friendly(it)) }
-                        }
-                    }
-                }
-            }
-            if (flagsOk == false) SettingsHint("⚠ yidplus.com didn't send the current switches, so they're locked to avoid saving the wrong value. Tap a switch to try again.")
-            SettingsHint("Off = the tab disappears from the bottom bar for everyone, on the site and in the app.")
-            // ── Rare sections stay on the website's admin page ──
-            if (owner) SettingsCard("More tools") {
-                webSections.forEachIndexed { i, (id, label, icon) ->
-                    if (i > 0) RowDivider(64.dp)
-                    SettingRow(icon, label, null) {
-                        Nav.open(when (id) {
-                            "maintenance" -> AdminMaintenancePage()
-                            "announcements" -> AdminAnnouncementsPage()
-                            "invite-codes" -> AdminInviteCodesPage()
-                            "audit-logs" -> AdminAuditLogsPage()
-                            "analytics" -> AdminAnalyticsPage()
-                            "feedback" -> AdminFeedbackPage()
-                            "support-chats" -> AdminSupportPage()
-                            "ads" -> AdminAdsPage()
-                            "badges" -> AdminBadgesPage()
-                            "sessions" -> AdminSessionsPage()
-                            "banned-devices" -> AdminBannedDevicesPage()
-                            "ad-exempt" -> AdminAdFreePage()
-                            "diagnostics" -> AdminHealthPage()
-                            "security" -> AdminSecurityPage()
-                            "ip-logs" -> AdminIpLogsPage()
-                            else -> AdminWebPage(id)
+                        Switch(on, { on2 ->
+                            scope.launch {
+                                runCatching { Api.post("/api/settings", JSONObject().put("key", f.first).put("value", if (on2) "1" else "0")) }
+                                    .onSuccess { flags = flags + (f.first to if (on2) "1" else "0") }
+                                    .onFailure { toast(c, Api.friendly(it)) }
+                            }
                         })
                     }
                 }
-                RowDivider(64.dp)
-                SettingRow(Sym.OpenInNew, "Open the full admin panel", "Every section of the website's admin page") { Nav.open(AdminWebPage(null)) }
+                RowDivider(14.dp)
+                val src = srcShorts
+                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Sym.Movie, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+                    Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                        Text("Outside videos", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Let outside videos (YouTube etc.) be added as shorts. " + if (src == null) "Still reading the current setting…" else if (src == true) "✅ Outside videos on" else "🚫 Outside videos off", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(src == true, { on ->
+                        scope.launch {
+                            runCatching { Api.post("/api/admin/app-config", JSONObject().put("src_on", on)) }
+                                .onSuccess { srcShorts = on }.onFailure { toast(c, Api.friendly(it)) }
+                        }
+                    }, enabled = src != null)
+                }
+            }
+            // ── More tools: native pages in the app, the rest on the website ──
+            if (isOwner) SettingsCard("More tools") {
+                AdminSectionList(webSections.map { it.second }, webSections.map { it.third }) { i -> section = webSections[i].first }
+            }
+            // ── Your role ──
+            SettingsCard("Your role") {
+                val role = Session.user()?.role ?: "member"
+                val label = when (role) {
+                    "owner" -> "👑 Owner"
+                    "admin_super" -> "🛡 Super admin"
+                    "admin_limited" -> "🔒 Moderator"
+                    else -> role
+                }
+                Column(Modifier.padding(12.dp)) {
+                    Text(label, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                    Text("Owner-only tools are at the bottom. The website still has every tool.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (!isOwner && !isAdmin) Text("You can see this page because you have an admin role, but most tools need owner.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (role == "admin_limited") Text("As a moderator you can verify, manage reports, warnings, broadcasts and channels.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
-        allowFor?.let { key ->
-            var v by remember(key) { mutableStateOf(flags[key + "_allow"] ?: "") }
-            AlertDialog(onDismissRequest = { allowFor = null }, title = { Text("Who can still see it") },
-                text = { OutlinedTextField(v, { v = it }, Modifier.fillMaxWidth(), label = { Text("Nicknames or emails, comma-separated") }) },
-                confirmButton = { TextButton({
-                    val seen = HashSet<String>()
-                    val list = v.split(',').map { it.trim() }.filter { it.isNotEmpty() && seen.add(it.lowercase()) }
-                    val value = list.joinToString(", ")
-                    allowFor = null
-                    scope.launch {
-                        runCatching { if (!SettingsProfile.demo) Api.put("/api/settings", JSONObject().put("key", key + "_allow").put("value", value)) }
-                            .onSuccess { flags = flags + (key + "_allow" to value); toast(c, if (list.isNotEmpty()) "👁 ${list.size} can still see it" else "Nobody can see it while off") }
-                            .onFailure { toast(c, Api.friendly(it)) }
-                    }
-                }) { Text("Save") } },
-                dismissButton = { TextButton({ allowFor = null }) { Text("Cancel") } })
+        allowFor?.let { f ->
+            AlertDialog(onDismissRequest = { allowFor = null }, title = { Text(f.second) }, text = {
+                Column {
+                    Text("Switch " + f.second + " off?")
+                    Text("This hides that tab for everyone, in the app and on the site.", Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                }
+            }, confirmButton = { TextButton({ scope.launch { runCatching { Api.post("/api/settings", JSONObject().put("key", f.first).put("value", "0")) }.onSuccess { flags = flags + (f.first to "0"); allowFor = null }.onFailure { toast(c, Api.friendly(it)) } } }, { Text("Hide it") }) }, dismissButton = { TextButton({ allowFor = null }) { Text("Keep it on") } })
         }
     }
 }
 
+/** A thin card row that opens a page or the website. */
 @Composable
-internal fun Tile(n: Int, label: String, modifier: Modifier, alert: Boolean = false, live: Boolean = false) {
-    Column(modifier.clip(RoundedCornerShape(12.dp)).background(if (alert) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer).padding(vertical = 10.dp, horizontal = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(adminN(n), style = MaterialTheme.typography.titleLarge,
-            color = if (live) BadgeGreen else if (alert) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer, maxLines = 1)
-        Text(label, style = MaterialTheme.typography.labelMedium, color = if (alert) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis)
+fun AdminRow(title: String, sub: String, icon: ImageVector, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().tap { onClick() }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+            Text(title, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+            Text(sub, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(Sym.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
-/** New members per day (insights.growth: {day:'YYYY-MM-DD', count}), as small bars like the site's. */
 @Composable
-internal fun GrowthBars(g: List<JSONObject>) {
-    val max = (g.maxOfOrNull { it.optInt("count") } ?: 1).coerceAtLeast(1)
-    Column {
-        Text("New members per day", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
-        Row(Modifier.fillMaxWidth().height(86.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            g.takeLast(14).forEach { d ->
-                val n = d.optInt("count")
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
-                    if (n > 0) Text(n.toString(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                    Box(Modifier.fillMaxWidth(0.75f).height((4 + 50f * n / max).dp).clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
-                        .background(Brush.verticalGradient(listOf(Color(0xFF2B8A73), Color(0xFF14503F)))))
-                    Text(d.str("day").takeLast(2), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, textAlign = TextAlign.Center)
-                }
+fun Tile(n: Int, label: String, modifier: Modifier = Modifier, alert: Boolean = false, live: Boolean = false) {
+    val scheme = MaterialTheme.colorScheme
+    Box(modifier.background(if (alert) scheme.errorContainer else scheme.surfaceContainerHighest, RoundedCornerShape(10.dp)).padding(vertical = 10.dp, horizontal = 8.dp), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("$n", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = if (alert) scheme.onErrorContainer else scheme.onSurface)
+                if (live) Box(Modifier.size(7.dp).background(Color(0xFF22C55E), RoundedCornerShape(50))) {}
+            }
+            Text(label, fontSize = 11.sp, color = if (alert) scheme.onErrorContainer else scheme.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** Bars for a day/count series, e.g. new members per day. */
+@Composable
+fun GrowthBars(data: List<JSONObject>) {
+    val max = (data.maxOfOrNull { it.optInt("count") } ?: 0).coerceAtLeast(1)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
+        data.takeLast(14).forEach { d ->
+            val h = (d.optInt("count") * 64 / max).coerceAtLeast(3)
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("${d.optInt("count")}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Box(Modifier.fillMaxWidth().height(h.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(3.dp))) {}
+                Text(d.str("day").takeLast(2), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
