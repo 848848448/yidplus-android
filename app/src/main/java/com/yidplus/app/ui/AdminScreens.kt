@@ -77,7 +77,7 @@ class AdminPage : PageScreen() {
         var allowFor by remember { mutableStateOf<Triple<String, String, String>?>(null) }
         var section by remember { mutableStateOf<String?>(null) }
         var srcShorts by remember { mutableStateOf<Boolean?>(null) }
-        val stats = statsRes.data?.optJSONObject("stats")
+        val stats = statsRes.data // /api/admin/stats returns the counts at the top level; there is no "stats" object
         val now = nowRes.data
         val isOwner = adminIsOwner
         val isAdmin = adminIsOwner || Session.me?.role == "admin_super"
@@ -143,18 +143,18 @@ class AdminPage : PageScreen() {
         SettingsPage("Admin", sub = "Manage the site") {
             // ── Right now ──
             SettingsCard("Right now") {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { if (stats == null && now == null && (statsRes.error != null || nowRes.error != null)) Text("Could not load live numbers. Check your connection and reopen Admin.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Tile(stats?.optInt("online") ?: now?.optInt("online_now") ?: 0, "Online", Modifier.weight(1f), live = true)
-                        Tile(now?.optInt("total_sessions") ?: 0, "Sessions", Modifier.weight(1f))
+                        Tile(now?.optInt("active_sessions") ?: 0, "Sessions", Modifier.weight(1f))
                         Tile(now?.optInt("total_users") ?: stats?.optInt("users") ?: 0, "Members", Modifier.weight(1f))
                         Tile(stats?.optInt("new_today") ?: 0, "New today", Modifier.weight(1f))
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Tile(stats?.optInt("shorts") ?: 0, "Shorts", Modifier.weight(1f))
                         Tile(stats?.optInt("messages") ?: 0, "Messages", Modifier.weight(1f))
-                        Tile(now?.optInt("online_now") ?: 0, "Online", Modifier.weight(1f), live = true)
-                        Tile(stats?.optInt("new_today") ?: 0, "New today", Modifier.weight(1f))
+                        Tile(stats?.optInt("music") ?: 0, "Music", Modifier.weight(1f))
+                        Tile(stats?.optInt("open_reports") ?: 0, "Reports", Modifier.weight(1f), alert = (stats?.optInt("open_reports") ?: 0) > 0)
                     }
                 }
             }
@@ -175,6 +175,7 @@ class AdminPage : PageScreen() {
                 AdminRow("App updates", "New version, what's new", Sym.Devices) { section = "app-update" }
                 RowDivider(14.dp)
                 AdminRow("Broadcast", "Announce, schedule, email", Sym.Campaign) { section = "broadcast" }
+
                 RowDivider(14.dp)
                 AdminRow("Telegram channels", "Add, edit, delete", Sym.Send) { section = "telegram" }
                 RowDivider(14.dp)
@@ -190,7 +191,7 @@ class AdminPage : PageScreen() {
             SettingsCard("Features") {
                 featureFlags.forEachIndexed { i, f ->
                     if (i > 0) RowDivider(14.dp)
-                    val on = flags[f.first] == "1"
+                    val on = adminSettingOn(flags[f.first], defaultOn = true) // feat_* are on unless "off" (admin.js FEATURE_FLAGS); the server stores "on"/"off", not "1"
                     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(featureIcons[f.first] ?: Sym.Movie, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
                         Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
@@ -199,8 +200,8 @@ class AdminPage : PageScreen() {
                         }
                         Switch(on, { on2 ->
                             scope.launch {
-                                runCatching { Api.post("/api/settings", JSONObject().put("key", f.first).put("value", if (on2) "1" else "0")) }
-                                    .onSuccess { flags = flags + (f.first to if (on2) "1" else "0") }
+                                runCatching { Api.post("/api/settings", JSONObject().put("key", f.first).put("value", if (on2) "on" else "off")) }
+                                    .onSuccess { flags = flags + (f.first to if (on2) "on" else "off") }
                                     .onFailure { toast(c, Api.friendly(it)) }
                             }
                         })
