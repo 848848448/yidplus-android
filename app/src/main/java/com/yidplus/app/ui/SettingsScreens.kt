@@ -191,12 +191,12 @@ val settingsIsSuperAdmin: Boolean get() = Session.me?.let { it.isOwner || it.rol
 // ── Small shared pieces for these screens ─────────────────────────────────────
 
 @Composable
-fun SettingsPage(title: String, sub: String? = null, content: @Composable () -> Unit) {
+fun SettingsPage(title: String, sub: String? = null, scrollState: androidx.compose.foundation.ScrollState? = null, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         TopBar(title, onBack = { Nav.back() }, sub = sub)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+        Column(Modifier.weight(1f).verticalScroll(scrollState ?: rememberScrollState())) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(bottom = 24.dp)) { content() }
+                Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
             }
         }
     }
@@ -370,7 +370,7 @@ class SettingsEditProfile : PageScreen() {
                 Text(if (busy) "Saving…" else "SAVE", Modifier.tap(RoundedCornerShape(8.dp)) { if (!busy) save() }.padding(horizontal = 14.dp, vertical = 10.dp),
                     color = Color.White, style = MaterialTheme.typography.labelLarge)
             }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Column(Modifier.weight(1f).verticalScroll(scrollState ?: rememberScrollState())) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                     Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
                         // Cover + photo, like the site's profile page.
