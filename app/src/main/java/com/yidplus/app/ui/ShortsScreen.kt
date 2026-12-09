@@ -409,14 +409,14 @@ fun ShortsScreen() {
 
     // Play the video on screen; warm up the next two.
     val itemsNow = rememberUpdatedState(items)
-    // When a video finishes (only fires while auto-advance is on), glide to the next; the last one replays.
+    // When a video finishes (only fires while auto-advance is on), glide to the next; at the end of the catalog, wrap to the first video.
     DisposableEffect(player, pager) {
         val l = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_ENDED) {
                     val cur = pager.currentPage
                     if (cur < itemsNow.value.size - 1) scope.launch { pager.animateScrollToPage(cur + 1) }
-                    else scope.launch { player.seekTo(0); player.play() }
+                    else if (itemsNow.value.size > 1) scope.launch { pager.animateScrollToPage(0) } else scope.launch { player.seekTo(0); player.play() }
                 }
             }
         }
