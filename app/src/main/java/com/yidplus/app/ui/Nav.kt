@@ -101,7 +101,7 @@ object Badges {
  *  inside the page itself is lost and Back lands at the top. These states survive that, so
  *  returning from a sub-screen lands exactly where the owner was. */
 object AdminScroll {
-    val hub = androidx.compose.foundation.lazy.LazyListState()
+    val adminHub = androidx.compose.foundation.ScrollState(0)
     val adminSettings = androidx.compose.foundation.ScrollState(0)
     val adsControl = androidx.compose.foundation.ScrollState(0)
     val appUpdates = androidx.compose.foundation.ScrollState(0)
