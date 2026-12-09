@@ -1,3 +1,12 @@
+## 2.31.2
+
+- Admin settings now show the real saved values: toggles use the same values the web admin uses, so features that are on no longer show as OFF, and absent settings use the web default instead of false.
+- Admin hub numbers are now the live numbers from the server (shorts, messages, sessions, music and open reports) instead of zeros, and feature switches save "on"/"off" as the web admin expects.
+- Growth chart labels, call types and call times now use the fields the server sends.
+- Site Tools shows an error instead of switches when its settings cannot be loaded, and ads caps show "Not set" when no cap is saved.
+- Returning from an Admin sub-screen keeps your place in the list instead of jumping to the top.
+- Admin screens have even spacing between cards.
+
 ## 2.31.1
 
 - Channels: hide or unhide one channel at a time. The Channels admin screen now lists every channel, including hidden ones (marked Hidden), and each channel has a Hide / Unhide button.
