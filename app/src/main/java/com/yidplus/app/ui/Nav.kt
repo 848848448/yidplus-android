@@ -95,3 +95,15 @@ object Badges {
     var chats by mutableStateOf(0)
     var channels by mutableStateOf(0)
 }
+
+/** Scroll positions for the Admin hub and the Admin Settings pages, held outside composition.
+ *  A PageScreen leaves composition while a sub-screen is on top, so a scroll state remembered
+ *  inside the page itself is lost and Back lands at the top. These states survive that, so
+ *  returning from a sub-screen lands exactly where the owner was. */
+object AdminScroll {
+    val hub = androidx.compose.foundation.lazy.LazyListState()
+    val adminSettings = androidx.compose.foundation.ScrollState(0)
+    val adsControl = androidx.compose.foundation.ScrollState(0)
+    val appUpdates = androidx.compose.foundation.ScrollState(0)
+    var hubSection: String? by androidx.compose.runtime.mutableStateOf(null)
+}
