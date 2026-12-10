@@ -93,7 +93,7 @@ class AdminGodModePage : PageScreen() {
   @Composable override fun Content() {
     val c = ctx(); val scope = rememberCoroutineScope()
     val list = remember { mutableStateListOf<JSONObject>() }
-    var loaded by remember { mutableStateOf(false) }
+    var loaded by remember { mutableStateOf(false) }; var emailLoaded by remember { mutableStateOf(false) }; var guestLoaded by remember { mutableStateOf(false) }; var partialFailed by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var del by remember { mutableStateOf<JSONObject?>(null) }
     suspend fun load(q: String) {
@@ -185,7 +185,7 @@ class AdminAdsSubmissionsPage : PageScreen() {
   @Composable override fun Content() {
     val c = ctx(); val scope = rememberCoroutineScope()
     val list = remember { mutableStateListOf<JSONObject>() }
-    var loaded by remember { mutableStateOf(false) }
+    var loaded by remember { mutableStateOf(false) }; var emailLoaded by remember { mutableStateOf(false) }; var guestLoaded by remember { mutableStateOf(false) }; var partialFailed by remember { mutableStateOf(false) }
     suspend fun load() { runCatching { Api.get("/api/admin/ads-submissions") }.onSuccess { list.clear(); it.optJSONArray("submissions").objects().forEach { x -> list.add(x) }; loaded = true } }
     LaunchedEffect(Unit) { load() }
     fun act(s: JSONObject, action: String) {
@@ -289,15 +289,15 @@ class AdminSiteToolsPage : PageScreen() {
     val c = ctx(); val scope = rememberCoroutineScope()
     var emailVerify by remember { mutableStateOf(false) }
     var guestMode by remember { mutableStateOf(false) }; var loadFailed by remember { mutableStateOf(false) }
-    var loaded by remember { mutableStateOf(false) }
+    var loaded by remember { mutableStateOf(false) }; var emailLoaded by remember { mutableStateOf(false) }; var guestLoaded by remember { mutableStateOf(false) }; var partialFailed by remember { mutableStateOf(false) }
     suspend fun load() {
       val ok1 = runCatching { Api.get("/api/admin/email-verify-toggle") }.onSuccess { emailVerify = it.optInt("enabled") == 1 || it.optBoolean("enabled") }.isSuccess
       val ok2 = runCatching { Api.get("/api/admin/guest-mode") }.onSuccess { guestMode = it.optInt("enabled") == 1 || it.optBoolean("enabled") }.isSuccess
-      if (ok1 || ok2) loaded = true else loadFailed = true
+      emailLoaded = ok1; guestLoaded = ok2; loaded = ok1 || ok2; loadFailed = !loaded; partialFailed = loaded && !(ok1 && ok2)
     }
     LaunchedEffect(Unit) { load() }
     SettingsPage("Site tools", sub = "Views, email checks and guest mode") {
-      if (loadFailed) SettingsHint("Could not load site tools. Check your connection and reopen this page.") else if (!loaded) SettingsHint("Loading...")
+      if (loadFailed) { SettingsHint("Could not load site tools. Check your connection, then tap Retry."); PrimaryButton("Retry", { scope.launch { load() } }) } else if (!loaded) SettingsHint("Loading..."); if (partialFailed) { SettingsHint("Some settings could not be loaded, so their switches are hidden. Tap Retry to load them."); PrimaryButton("Retry", { scope.launch { load() } }) }
       if (loaded) {
         SettingsCard("Views") {
           Column(Modifier.padding(12.dp)) {
@@ -307,7 +307,7 @@ class AdminSiteToolsPage : PageScreen() {
             }, Modifier.padding(top = 10.dp))
           }
         }
-        SettingsCard("Email") {
+        if (emailLoaded) SettingsCard("Email") {
           Column(Modifier.padding(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
               Column(Modifier.weight(1f)) {
@@ -323,7 +323,7 @@ class AdminSiteToolsPage : PageScreen() {
             }, Modifier.padding(top = 10.dp))
           }
         }
-        SettingsCard("Guest mode") {
+        if (guestLoaded) SettingsCard("Guest mode") {
           Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
               Text("Guest mode", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
@@ -377,7 +377,7 @@ class AdminUserDetailPage : PageScreen() {
     val c = ctx(); val scope = rememberCoroutineScope()
     var userId by remember { mutableStateOf("") }
     var data by remember { mutableStateOf<JSONObject?>(null) }
-    var loaded by remember { mutableStateOf(false) }
+    var loaded by remember { mutableStateOf(false) }; var emailLoaded by remember { mutableStateOf(false) }; var guestLoaded by remember { mutableStateOf(false) }; var partialFailed by remember { mutableStateOf(false) }
     var noteText by remember { mutableStateOf("") }
     var feature by remember { mutableStateOf("") }
     suspend fun load(id: String) {
