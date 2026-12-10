@@ -1,5 +1,10 @@
-## 2.31.4
+## 2.31.5
+- Admin hub: when the server's health check or diagnostics reports a problem, a warning strip now appears at the top, with a button to open diagnostics.
+- Chats, Channels and Shorts open from the saved list right away and refresh quietly in the background.
+- Shorts: a poster no longer upscales into a blurry full-screen image; it now shows as a blurred backdrop with the poster fitted on top.
+- Errors are now short and clean instead of raw server text.
 
+## 2.31.4
 - Video channels: the owner or an admin can now remove a video channel from Channels -> Videos. After confirming, the channel disappears from the list and from Shorts.
 - Removed video channels: a new page in the Admin hub lists removed video channels, each with an Unblock button to restore it.
 - Removed video channels no longer appear in the video channels list or in Shorts.
