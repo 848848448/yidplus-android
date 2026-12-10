@@ -44,7 +44,7 @@ fun soVideoRecent(j: JSONObject): Map<String, String> {
 /** Channels > Videos: every Status video creator as a channel row (photo, name, verified, "Videos"); a row opens that creator's videos. */
 @Composable
 fun SoVideoChannelsList(query: String) {
-    val scope = rememberCoroutineScope()
+    val scope = rememberCoroutineScope()    val goneKeys = remember { mutableStateListOf<String>() }
     val res = remember(Session.me?.id) { Store.res("/api/src-shorts?creators", ::soVideoChannels) };   val c = ctx();   val canRemove = adminIsOwner || Session.me?.role == "admin_super" || Session.me?.role == "admin_limited";   var confirmRemove by remember { mutableStateOf<SoVideoCh?>(null) };
     val rec = remember(Session.me?.id) { Store.res("/api/src-shorts?n=60", ::soVideoRecent) }
     LaunchedEffect(res, rec, Net.online, SoRefresh.tick) {
@@ -60,7 +60,7 @@ fun SoVideoChannelsList(query: String) {
         else -> {
             // Newest upload first, then everyone else A to Z (the site's order).
             val sorted = remember(all, recent) { all.sortedWith(compareByDescending<SoVideoCh> { recent[it.key] ?: "" }.thenBy { it.name.lowercase() }) }
-            val list = if (q.isEmpty()) sorted else sorted.filter { it.name.contains(q, true) }; if (confirmRemove != null) { SettingsConfirmDialog("Remove this channel?", "Remove " + confirmRemove!!.name + "? It will disappear from the list and from Shorts.", action = "Remove", danger = true, onOk = { val target = confirmRemove!!; confirmRemove = null; adminDo(c, scope, "Channel removed") { Api.post("/api/admin/blocked-creators", JSONObject().put("id", target.key).put("hidden", true).put("name", target.name).put("avatar", target.avatar ?: "")); res.load(force = true) } }, onDismiss = { confirmRemove = null }) }
+            val list = (if (q.isEmpty()) sorted else sorted.filter { it.name.contains(q, true) }).filter { it.key !in goneKeys }; confirmRemove?.let { target -> SettingsConfirmDialog("Remove this channel?", "Remove " + target.name + "? It will disappear from the list and from Shorts.", action = "Remove", danger = true, onOk = { adminDo(c, scope, "Channel removed", after = { goneKeys.add(target.key); scope.launch { res.load(force = true) } }) { Api.post("/api/admin/blocked-creators", JSONObject().put("id", target.key).put("hidden", true).put("name", target.name).put("avatar", target.avatar ?: "")) } }, onDismiss = { confirmRemove = null }) }
             if (list.isEmpty()) SoEmpty(Sym.Search, if (q.isNotEmpty()) "No video channels for \u201c$q\u201d" else "No video channels yet")
             else LazyColumn(Modifier.fillMaxSize()) {
                 item {
