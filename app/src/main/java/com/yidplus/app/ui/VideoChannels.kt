@@ -61,16 +61,15 @@ fun SoVideoChannelsList(query: String) {
             // Newest upload first, then everyone else A to Z (the site's order).
             val sorted = remember(all, recent) { all.sortedWith(compareByDescending<SoVideoCh> { recent[it.key] ?: "" }.thenBy { it.name.lowercase() }) }
             val list = if (q.isEmpty()) sorted else sorted.filter { it.name.contains(q, true) }
-            val shown = list.take(60)
             if (list.isEmpty()) SoEmpty(Sym.Search, if (q.isNotEmpty()) "No video channels for \u201c$q\u201d" else "No video channels yet")
             else LazyColumn(Modifier.fillMaxSize()) {
                 item {
                     Text("${list.size} video channels" + if (res.fromCache) " \u00b7 saved copy" else "", Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                items(shown, key = { it.key }) { ch ->
+                items(list, key = { it.key }) { ch ->
                     Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).restoreFocus("vc:" + ch.key)
-                        .then(if (ch == shown.first() && q.isEmpty()) Modifier.firstFocus() else Modifier)
+                        .then(if (ch == list.first() && q.isEmpty()) Modifier.firstFocus() else Modifier)
                         .tap(RoundedCornerShape(0.dp)) { Nav.lastOpened = "vc:" + ch.key; Nav.open(SoCreatorPage(ch.key, ch.name, ch.avatar, ch.verified, true)) }
                         .padding(horizontal = 16.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                         SoThumb(ch.avatar, ch.name, 50.dp)
@@ -85,11 +84,7 @@ fun SoVideoChannelsList(query: String) {
                     }
                     SoDivider(82.dp)
                 }
-                if (list.size > shown.size) item {
-                    Text("${list.size - shown.size} more \u2014 search to find a channel", Modifier.fillMaxWidth().padding(16.dp), textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
+                
         }
     }
 }
