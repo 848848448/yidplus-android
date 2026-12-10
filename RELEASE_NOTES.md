@@ -1,3 +1,10 @@
+## 2.31.7
+- Shorts: new All tab with every video, newest first. It keeps loading older videos and loops back to the start at the end.
+- Shorts: new videos now appear at the top when you open Shorts or switch to For You or All. Videos you already watched no longer bury new ones.
+- Shorts: creator and Saved lists loop back to the start instead of ending.
+- Channels: fixed a crash when removing a video channel from Channels -> Videos. The channel now disappears from the list right away.
+- Admin Site Tools: if a setting cannot be loaded, its switch is hidden with a Retry button instead of showing a wrong off state.
+
 ## 2.31.6
 - Shorts: fixed black videos and missing posters. Stale saved and cached clips no longer keep old media links, and creator, Following, Saved and Channels clips now load their video and poster correctly.
 
