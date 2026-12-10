@@ -182,8 +182,8 @@ object Feeds {
         follows.addAll(p.getStringSet("follows", emptySet()) ?: emptySet())
         hidden.addAll(p.getStringSet("hidden", emptySet()) ?: emptySet())
         runCatching { JSONArray(p.getString("saved", "[]")).objects().forEach { j ->
-            saved.add(Clip(j.str("key"), j.optBoolean("src"), j.str("video"), j.strOrNull("poster"), j.str("caption"), j.str("creator"), j.str("cid"),
-                j.strOrNull("avatar"), false, j.optInt("d"), 0, 0, 0, false, j.str("share"), null)) } }
+            saved.add(Clip(j.str("key"), j.optBoolean("src"), Api.abs(j.str("video")) ?: "", Api.abs(j.strOrNull("poster")), j.str("caption"), j.str("creator"), j.str("cid"),
+                Api.abs(j.strOrNull("avatar")), false, j.optInt("d"), 0, 0, 0, false, j.str("share"), null)) } }
     }
     fun persist(ctx: android.content.Context) {
         val arr = JSONArray(); saved.forEach { s -> arr.put(JSONObject().put("key", s.key).put("src", s.fromSrc).put("video", s.video).put("poster", s.poster)
@@ -254,15 +254,14 @@ class ShortFeed(private val src: Boolean) {
                     withContext(Dispatchers.IO) { Disk.write("shorts-uploads", j) }
                     val all = j.optJSONArray("shorts").objects().map(Clip::upload)
                     if (items.isEmpty()) items.addAll(all.filter(::fresh)) else {
-                        val byId = all.associateBy { it.key }
-                        for (i in items.indices) byId[items[i].key]?.let { items[i] = it }
+                        val byId = all.associateBy { it.key }; for (i in items.indices) byId[items[i].key]?.let { items[i] = it }
                         items.addAll(all.filter(::fresh))
                     }
                 }
                 end = true
             } else {
                 if (items.isEmpty() && stage == 0) {
-                    val cached = withContext(Dispatchers.IO) { Disk.read("shorts-first") }
+                    val cached = withContext(Dispatchers.IO) { Disk.read("shorts-first-v2") }
                     if (cached != null) { SoShortTopics.learn(cached); items.addAll(Clip.feedPage(cached).filter(::fresh)) }
                 }
                 val path = when (stage) {
@@ -275,11 +274,12 @@ class ShortFeed(private val src: Boolean) {
                 if (j.optBoolean("off")) { Feeds.feedOff = true; end = true; items.clear(); return }
                 SoShortTopics.learn(j)
                 Feeds.feedOff = false
-                if (stage == 0) withContext(Dispatchers.IO) { Disk.write("shorts-first", j) }
+                if (stage == 0) withContext(Dispatchers.IO) { Disk.write("shorts-first-v2", j) }
                 cursor = j.strOrNull("next")
                 stage = if (stage == 0 && !j.optBoolean("more")) 2 else stage + 1
                 val watched = withContext(Dispatchers.IO) { Feeds.seenSet() }
-                val page = Clip.feedPage(j).filter(::fresh).sortedBy { if (it.video in watched) 1 else 0 }
+                val all = Clip.feedPage(j)
+                val byId = all.associateBy { it.key }; for (i in items.indices) byId[items[i].key]?.let { seenUrl.add(it.video); items[i] = it }; val page = all.filter(::fresh).sortedBy { if (it.video in watched) 1 else 0 }
                 val counted = withContext(Dispatchers.IO) { counts(page) }
                 items.addAll(counted)
                 if (cursor == null && stage >= 2) end = true
@@ -449,7 +449,7 @@ fun ShortsScreen() {
         if (i >= 0) { pager.scrollToPage(i); Feeds.startKey = null }
     }
     LaunchedEffect(pager, tab) {
-        snapshotFlow { pager.settledPage to itemsNow.value.getOrNull(pager.settledPage)?.key }.collect { (page, _) ->
+        snapshotFlow { pager.settledPage to itemsNow.value.getOrNull(pager.settledPage)?.let { it.key to it.video } }.collect { (page, _) ->
             val items = itemsNow.value
             val s = items.getOrNull(page) ?: return@collect
             swipeAt[0] = android.os.SystemClock.elapsedRealtime()
