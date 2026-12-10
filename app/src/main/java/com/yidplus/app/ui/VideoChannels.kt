@@ -79,7 +79,7 @@ fun SoVideoChannelsList(query: String) {
                                     color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 if (ch.verified) Icon(Sym.Verified, "Verified", tint = BadgeGreen, modifier = Modifier.padding(start = 4.dp).size(17.dp))
                             }
-                            Text("Videos", Modifier.padding(top = 3.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1); } if (canRemove) TextButton({ confirmRemove = ch }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+                            Text("Videos", Modifier.padding(top = 3.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1); } if (canRemove) { TextButton({ confirmRemove = ch }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) { Text("Remove", color = MaterialTheme.colorScheme.error) } }
                     }
                     SoDivider(82.dp)
                 }
