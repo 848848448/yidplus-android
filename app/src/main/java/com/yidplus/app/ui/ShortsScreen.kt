@@ -143,7 +143,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
 
-enum class ShortsTab(val label: String) { ForYou("For You"), Following("Following"), Uploads("Uploads"), Saved("Saved") }
+enum class ShortsTab(val label: String) { ForYou("For You"), All("All"), Following("Following"), Uploads("Uploads"), Saved("Saved") }
 
 /** The feeds live as long as the app, so going back to Shorts is instant and keeps your place. */
 object Feeds {
@@ -161,7 +161,7 @@ object Feeds {
     /** The video to show first when Shorts opens (from search, a channel, a creator page). */
     var startKey by mutableStateOf<String?>(null)
     val forYou = ShortFeed(true)
-    val uploads = ShortFeed(false)
+    val all = ShortFeed(true, every = true); val uploads = ShortFeed(false)
     val follows = mutableStateListOf<String>()
     val saved = mutableStateListOf<Clip>()
     var loadedPrefs = false
@@ -193,7 +193,7 @@ object Feeds {
     }
 }
 
-class ShortFeed(private val src: Boolean) {
+class ShortFeed(private val src: Boolean, private val every: Boolean = false) {
     val items = mutableStateListOf<Clip>()
     var loading by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
@@ -208,9 +208,9 @@ class ShortFeed(private val src: Boolean) {
     private val seenKey = HashSet<String>()
     private fun fresh(s: Clip): Boolean {
         if (s.creatorId in Feeds.hidden) return false
-        if (!seenKey.add(s.key)) return false
+        if (s.key in seenKey || s.video in seenUrl) return false; seenKey.add(s.key); seenUrl.add(s.video)
         // Only an identical file reference is the same video (query kept: it can select the content). Size, length, poster, name are never deletion rules.
-        if (!seenUrl.add(s.video)) return false
+        // key and url were both checked and recorded above
         return true
     }
 
@@ -264,14 +264,14 @@ class ShortFeed(private val src: Boolean) {
                     val cached = withContext(Dispatchers.IO) { Disk.read("shorts-first-v2") }
                     if (cached != null) { SoShortTopics.learn(cached); items.addAll(Clip.feedPage(cached).filter(::fresh)) }
                 }
-                val path = when (stage) {
+                val firstPage = stage == 0; val path = when (stage) {
                     0 -> "/api/feed?n=8"
                     1 -> "/api/feed"
                     else -> cursor?.let { "/api/feed?before=" + URLEncoder.encode(it, "UTF-8") }
                 }
                 if (path == null) { end = true; return }
                 val j = Api.get(path)
-                if (j.optBoolean("off")) { Feeds.feedOff = true; end = true; items.clear(); return }
+                if (j.optBoolean("off")) { Feeds.feedOff = true; end = false; items.clear(); seenKey.clear(); seenUrl.clear(); cursor = null; stage = 0; return }
                 SoShortTopics.learn(j)
                 Feeds.feedOff = false
                 if (stage == 0) withContext(Dispatchers.IO) { Disk.write("shorts-first-v2", j) }
@@ -279,9 +279,9 @@ class ShortFeed(private val src: Boolean) {
                 stage = if (stage == 0 && !j.optBoolean("more")) 2 else stage + 1
                 val watched = withContext(Dispatchers.IO) { Feeds.seenSet() }
                 val all = Clip.feedPage(j)
-                val byId = all.associateBy { it.key }; for (i in items.indices) byId[items[i].key]?.let { seenUrl.add(it.video); items[i] = it }; val page = all.filter(::fresh).sortedBy { if (it.video in watched) 1 else 0 }
+                val byId = all.associateBy { it.key }; for (i in items.indices) byId[items[i].key]?.let { seenUrl.add(it.video); items[i] = it }; val page = all.filter(::fresh).let { if (every) it else it.sortedBy { s -> if (s.video in watched) 1 else 0 } }
                 val counted = withContext(Dispatchers.IO) { counts(page) }
-                items.addAll(counted)
+                if (firstPage && items.isNotEmpty()) { val countedByKey = counted.associateBy { it.key }; val ordered = if (every) all else all.sortedBy { if (it.video in watched) 1 else 0 }; val head = ordered.distinctBy { it.key }.mapNotNull { countedByKey[it.key] ?: items.firstOrNull { c -> c.key == it.key } }; val headKeys = head.map { it.key }.toSet(); val rest = items.filter { it.key !in headKeys }; items.clear(); items.addAll(head); items.addAll(rest) } else items.addAll(counted)
                 if (cursor == null && stage >= 2) end = true
             }
             error = null; offline = false
@@ -304,7 +304,7 @@ class ShortFeed(private val src: Boolean) {
 
     fun update(s: Clip) { val i = items.indexOfFirst { it.key == s.key }; if (i >= 0) items[i] = s }
 
-    fun reset() { items.clear(); seenUrl.clear(); seenSize.clear(); cursor = null; stage = 0; end = false; error = null }
+    fun reset() { items.clear(); seenKey.clear(); seenUrl.clear(); seenSize.clear(); vetted.clear(); prints.clear(); cursor = null; stage = 0; end = false; error = null; offline = false; loading = false }; val atEnd: Boolean get() = end; suspend fun refreshNewest() { if (!src || loading) return; if (items.isEmpty()) { loadMore(); return }; loading = true; try { val j = Api.get("/api/feed"); if (j.optBoolean("off")) { Feeds.feedOff = true; items.clear(); seenKey.clear(); seenUrl.clear(); cursor = null; stage = 0; end = false; return }; SoShortTopics.learn(j); Feeds.feedOff = false; withContext(Dispatchers.IO) { Disk.write("shorts-first-v2", j) }; val watched = withContext(Dispatchers.IO) { Feeds.seenSet() }; val pageAll = Clip.feedPage(j).filter { it.creatorId !in Feeds.hidden }.distinctBy { it.key }.distinctBy { it.video }; val existingKeys = items.map { it.key }.toSet(); val existingUrls = items.map { it.video }.toSet(); val newOnes = pageAll.filter { it.key !in existingKeys && it.video !in existingUrls }; val countedByKey = withContext(Dispatchers.IO) { counts(newOnes) }.associateBy { it.key }; val byId = pageAll.associateBy { it.key }; val existingByKey = items.associateBy { it.key }; val ordered = if (every) pageAll else pageAll.sortedBy { if (it.video in watched) 1 else 0 }; val head = ordered.mapNotNull { countedByKey[it.key] ?: existingByKey[it.key]?.let { old -> byId[it.key] ?: old } }; val headKeys = head.map { it.key }.toSet(); val rest = items.filter { it.key !in headKeys }; head.forEach { seenKey.add(it.key); seenUrl.add(it.video) }; items.clear(); items.addAll(head); items.addAll(rest); error = null; offline = false } catch (e: Exception) { offline = Api.isOffline(e); if (items.isEmpty()) error = Api.friendly(e) } finally { loading = false } }
 
     fun saveLocalLike(key: String, on: Boolean) { if (on) localLikes.add(key) else localLikes.remove(key); Prefs.saveLocalLikes(localLikes) }
 }
@@ -316,9 +316,9 @@ fun ShortsScreen() {
     val c = ctx()
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { Feeds.loadPrefs(c) }
-    LaunchedEffect(Feeds.feedOff) { if (Feeds.feedOff && (Feeds.tab == ShortsTab.ForYou || Feeds.tab == ShortsTab.Following)) Feeds.tab = ShortsTab.Uploads }
+    LaunchedEffect(Feeds.feedOff) { if (Feeds.feedOff && (Feeds.tab == ShortsTab.ForYou || Feeds.tab == ShortsTab.All || Feeds.tab == ShortsTab.Following)) Feeds.tab = ShortsTab.Uploads }
     val tab = Feeds.tab
-    val feed = if (tab == ShortsTab.Uploads) Feeds.uploads else Feeds.forYou
+    val feed = when (tab) { ShortsTab.Uploads -> Feeds.uploads; ShortsTab.All -> Feeds.all; else -> Feeds.forYou }
     val base: List<Clip> = when (tab) {
         ShortsTab.Following -> { // newest first; the same video file or size is shown once, and reposts the player's poster check found are left out (like For You)
             val seenU = HashSet<String>()
@@ -333,7 +333,7 @@ fun ShortsScreen() {
     val items: List<Clip> = if (who == null && (topic == "All" || tab != ShortsTab.ForYou)) base
         else base.filter { (who == null || it.creatorId == who) && (tab != ShortsTab.ForYou || SoShortTopics.matches(it)) }
     val smallScreen = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 560
-    LaunchedEffect(tab, Net.online) { if (feed.items.isEmpty() || feed.offline) feed.loadMore() }
+    LaunchedEffect(tab, Net.online) { if (feed.items.isEmpty() || feed.offline) feed.loadMore() else if ((tab == ShortsTab.ForYou || tab == ShortsTab.All) && Feeds.startKey == null) feed.refreshNewest() }
     // Following: load the videos of EVERY person you follow (not only those in the newest feed, and no ceiling on how many you follow).
     // Four creators at a time, the list fills as each one arrives, a person already fetched (even with no videos) is not asked again, and a failure is shown.
     var followRetry by remember { mutableIntStateOf(0) }
@@ -366,7 +366,7 @@ fun ShortsScreen() {
         Nav.shortsDeepLink = null
         runCatching {
             val j = Api.get("/api/feed?v=" + URLEncoder.encode(v, "UTF-8"))
-            Clip.feedPage(j).firstOrNull()?.let { s -> Feeds.tab = ShortsTab.ForYou; Feeds.forYou.items.removeAll { it.key == s.key }; Feeds.forYou.items.add(0, s) }
+            Clip.feedPage(j).firstOrNull()?.let { s -> Feeds.tab = ShortsTab.ForYou; Feeds.forYou.items.removeAll { it.key == s.key }; Feeds.all.items.removeAll { it.key == s.key }; Feeds.forYou.items.add(0, s) }
         }
     }
 
@@ -468,7 +468,7 @@ fun ShortsScreen() {
             }
             val itemsV = itemsNow.value
             Media.prefetch(c, itemsV.drop(page + 1).take(2).map { it.video })
-            if (tab == ShortsTab.ForYou || tab == ShortsTab.Uploads) { if (page >= items.size - 4) feed.loadMore() }
+            if (tab == ShortsTab.ForYou || tab == ShortsTab.All || tab == ShortsTab.Uploads) { if (page >= items.size - 4) feed.loadMore() }
             Perf.shown("Shorts")
             Feeds.markSeen(s.video)
             // Like the site (shorts.js): a member's upload you watch counts a view and goes into your History.
@@ -483,7 +483,7 @@ fun ShortsScreen() {
     fun like(s: Clip) {
         val on = !s.liked
         val next = s.copy(liked = on, likes = maxOf(0, s.likes + if (on) 1 else -1))
-        if (s.fromSrc) Feeds.forYou.update(next) else Feeds.uploads.update(next)
+        if (s.fromSrc) { Feeds.forYou.update(next); Feeds.all.update(next) } else Feeds.uploads.update(next)
         scope.launch {
             try {
                 if (s.fromSrc) {
@@ -509,8 +509,8 @@ fun ShortsScreen() {
         }
     }
     fun togglePause() { paused = !paused; player.playWhenReady = !paused }
-    fun go(d: Int) { val t = (pager.currentPage + d).coerceIn(0, maxOf(0, items.size - 1)); scope.launch { pager.animateScrollToPage(t) } }
-    val tabs = ShortsTab.values().filter { !(Feeds.feedOff && (it == ShortsTab.ForYou || it == ShortsTab.Following)) }
+    fun go(d: Int) { if (items.isEmpty()) return; val cur = pager.currentPage.coerceIn(0, items.size - 1); val canLoop = tab == ShortsTab.Saved || tab == ShortsTab.Following || who != null || feed.atEnd; val t = when { d > 0 && cur >= items.size - 1 -> if (canLoop) 0 else cur; d < 0 && cur <= 0 -> if (canLoop) items.size - 1 else 0; else -> (cur + d).coerceIn(0, items.size - 1) }; scope.launch { runCatching { pager.animateScrollToPage(t) } } }
+    val tabs = ShortsTab.values().filter { !(Feeds.feedOff && (it == ShortsTab.ForYou || it == ShortsTab.All || it == ShortsTab.Following)) }
 
     // The keypad mode can switch on after this screen opened (touch first, then the first D-pad press): show the hint then too, once.
     LaunchedEffect(Keys.keypad) { if (Keys.keypad && !Prefs.keypadHintSeen) showHint = true }
@@ -555,7 +555,7 @@ fun ShortsScreen() {
             items.isEmpty() -> Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     val emptyIcon = if (tab == ShortsTab.Saved) Sym.Bookmark else if (tab == ShortsTab.Following && followFailed > 0 && Feeds.follows.isNotEmpty()) null else if (tab == ShortsTab.Following) Sym.People else Sym.PlayCircle
                 if (emptyIcon != null) Icon(emptyIcon, null, tint = Color.White, modifier = Modifier.size(56.dp).padding(bottom = 16.dp))
-                Text(if (tab == ShortsTab.Saved) "Nothing saved yet. Press Save (or key 4) on a video." else if (tab == ShortsTab.Following && followFailed > 0 && Feeds.follows.isNotEmpty()) "Could not load the videos of $followFailed of the people you follow." else if (tab == ShortsTab.Following && Feeds.follows.isNotEmpty()) "No videos yet from the people you follow." else "Follow creators to see their videos here.", color = Color.White, textAlign = TextAlign.Center)
+                Text(if (tab == ShortsTab.Saved) "Nothing saved yet. Press Save (or key 4) on a video." else if (tab == ShortsTab.Following && followFailed > 0 && Feeds.follows.isNotEmpty()) "Could not load the videos of $followFailed of the people you follow." else if (tab == ShortsTab.Following && Feeds.follows.isNotEmpty()) "No videos yet from the people you follow." else if (tab == ShortsTab.All) "No videos yet." else "Follow creators to see their videos here.", color = Color.White, textAlign = TextAlign.Center)
                 if (tab == ShortsTab.Following && followFailed > 0 && Feeds.follows.isNotEmpty()) SoPill("Try again", true, { Feeds.followFetched.clear(); followRetry++ }, Modifier.padding(top = 16.dp).firstFocus())
                 else if (tab == ShortsTab.Following) SoPill("Find people to follow", true, { Nav.open(SoFollowPeoplePage()) }, Modifier.padding(top = 16.dp).firstFocus(), icon = Sym.PersonAdd)
             }
@@ -564,13 +564,13 @@ fun ShortsScreen() {
                 flingBehavior = PagerDefaults.flingBehavior(state = pager, snapPositionalThreshold = 0.2f,
                     snapAnimationSpec = androidx.compose.animation.core.spring(dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
                         stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow))) { page ->
-                val s = items[page]
+                val s = items.getOrNull(page) ?: return@VerticalPager
                 ShortPage(s, current = page == pager.settledPage, player = player, paused = paused, buffering = buffering,
                     onTap = { togglePause() }, onLike = { like(s) }, onComments = { commentsFor = s }, onSave = { toggleSave(s) }, onLikers = { likersFor = s },
                     speed = speed, onSpeed = { speed = it; player.setPlaybackParameters(PlaybackParameters(it)) },
-                    onHide = { Feeds.hidden.add(s.creatorId); Feeds.persist(c); Feeds.forYou.items.removeAll { it.creatorId == s.creatorId }; toast(c, "You won't see ${s.creator} again") },
+                    onHide = { Feeds.hidden.add(s.creatorId); Feeds.persist(c); Feeds.forYou.items.removeAll { it.creatorId == s.creatorId }; Feeds.all.items.removeAll { it.creatorId == s.creatorId }; toast(c, "You won't see ${s.creator} again") },
                     onCreator = { Nav.open(SoCreatorPage(s.creatorId, s.creator, s.avatar, s.verified, s.fromSrc)) },
-                    onNotInterested = { Feeds.markSeen(s.video); Feeds.forYou.items.removeAll { it.key == s.key }; toast(c, "Got it. You'll see fewer like this") },
+                    onNotInterested = { Feeds.markSeen(s.video); Feeds.forYou.items.removeAll { it.key == s.key }; Feeds.all.items.removeAll { it.key == s.key }; toast(c, "Got it. You'll see fewer like this") },
                     onDelete = if (!s.fromSrc && (Session.me?.id == s.creatorId || SoUser.isAdmin)) ({ soDeleteUpload(c, s) }) else null)
             }
         }
@@ -588,7 +588,7 @@ fun ShortsScreen() {
         }
     }
     commentsFor?.let { s -> SoShortCommentsSheet(s, onDismiss = { commentsFor = null; scope.launch { delay(100); runCatching { focus.requestFocus() } } },
-        onCount = { n -> val u = s.copy(comments = n); if (s.fromSrc) Feeds.forYou.update(u) else Feeds.uploads.update(u) }) }
+        onCount = { n -> val u = s.copy(comments = n); if (s.fromSrc) { Feeds.forYou.update(u); Feeds.all.update(u) } else Feeds.uploads.update(u) }) }
     likersFor?.let { s -> SoLikersSheet(s, onDismiss = { likersFor = null; scope.launch { delay(100); runCatching { focus.requestFocus() } } }) }
 }
 
