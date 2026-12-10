@@ -104,9 +104,23 @@ object Api {
         (e is IOException && e !is ApiError)
 
     fun friendly(e: Throwable): String = when {
-        e is ApiError -> e.message ?: "Something went wrong"
+        e is ApiError -> cleanErr(e.message, e.code)
         isOffline(e) -> "No internet connection"
         else -> "Something went wrong"
+    }
+    // Mirrors the website's ypCleanErr.
+    private fun cleanErr(raw: String?, code: Int): String {
+        val m = raw.orEmpty()
+        val bad = listOf("D1", "SQL", "database", "worker", "Cloudflare", "TypeError", "ReferenceError", "SyntaxError", "stack", "quota", "binding", "Failed to fetch", "Exception", "The site answered")
+        if (m.isNotBlank() && m.length <= 90 && bad.none { m.contains(it, ignoreCase = true) }) return m
+        return when {
+            code == 401 -> "Please sign in again."
+            code == 403 -> "You don't have permission to do that."
+            code == 404 -> "That could not be found."
+            code == 429 -> "Too many requests. Please try again shortly."
+            code >= 500 -> "Something went wrong on our side. Please try again."
+            else -> "Something went wrong. Please try again."
+}
     }
 }
 
