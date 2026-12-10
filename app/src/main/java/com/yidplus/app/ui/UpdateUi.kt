@@ -40,6 +40,11 @@ object UpdateUi {
     private val cancelled = AtomicBoolean(false)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private const val EVERY = 6L * 60 * 60 * 1000
+    // Update reminder: at most 3 showings a day, every day, until the user updates. The last day shown and that day's count are persisted; the count resets on a new day.
+    private const val MAX_REMINDERS_PER_DAY = 3
+    private fun todayString(): String = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+    private fun remindersShownToday(ctx: Context): Int { val p = Updater.prefs(ctx); return if (p.getString("remindDate", "") == todayString()) p.getInt("remindCount", 0) else 0 }
+    private fun noteReminderShown(ctx: Context) { val p = Updater.prefs(ctx); val t = todayString(); val n = if (p.getString("remindDate", "") == t) p.getInt("remindCount", 0) else 0; p.edit().putString("remindDate", t).putInt("remindCount", n + 1).apply() }
 
     fun check(ctx: Context, force: Boolean, userAsked: Boolean = false) {
         if (BuildConfig.VERSION_NAME.startsWith("0.0.") && !userAsked) return // CI test builds never offer updates
@@ -54,9 +59,9 @@ object UpdateUi {
                 !Updater.isNewer(ctx, info) -> { status = "up to date"; if (userAsked) toast(ctx, "YID PLUS is up to date (${BuildConfig.VERSION_NAME})") }
                 else -> {
                     status = "${info.versionName} available"
-                    val snoozed = prefs.getLong("laterCode", -1L) == info.versionCode && System.currentTimeMillis() - prefs.getLong("laterAt", 0L) < 24L * 3600 * 1000
+                    val shownToday = remindersShownToday(ctx)
                     // The status-bar notification stays (it is the background check's, once per version); "Later" doesn't hide it.
-                    if (!snoozed || force) offer = info
+                    if (offer == null && (force || shownToday < MAX_REMINDERS_PER_DAY)) { if (!force) noteReminderShown(ctx); offer = info }
                 }
             }
         }
@@ -77,7 +82,7 @@ object UpdateUi {
     }
 
     fun later(ctx: Context, info: UpdateInfo) {
-        Updater.prefs(ctx).edit().putLong("laterCode", info.versionCode).putLong("laterAt", System.currentTimeMillis()).apply()
+        // "Later" only dismisses it; the daily count (recorded when shown) brings it back.
         offer = null
     }
 
