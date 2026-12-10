@@ -93,7 +93,7 @@ class AdminGodModePage : PageScreen() {
   @Composable override fun Content() {
     val c = ctx(); val scope = rememberCoroutineScope()
     val list = remember { mutableStateListOf<JSONObject>() }
-    var loaded by remember { mutableStateOf(false) }; var emailLoaded by remember { mutableStateOf(false) }; var guestLoaded by remember { mutableStateOf(false) }; var partialFailed by remember { mutableStateOf(false) }
+    var loaded by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var del by remember { mutableStateOf<JSONObject?>(null) }
     suspend fun load(q: String) {
@@ -185,7 +185,7 @@ class AdminAdsSubmissionsPage : PageScreen() {
   @Composable override fun Content() {
     val c = ctx(); val scope = rememberCoroutineScope()
     val list = remember { mutableStateListOf<JSONObject>() }
-    var loaded by remember { mutableStateOf(false) }; var emailLoaded by remember { mutableStateOf(false) }; var guestLoaded by remember { mutableStateOf(false) }; var partialFailed by remember { mutableStateOf(false) }
+    var loaded by remember { mutableStateOf(false) }
     suspend fun load() { runCatching { Api.get("/api/admin/ads-submissions") }.onSuccess { list.clear(); it.optJSONArray("submissions").objects().forEach { x -> list.add(x) }; loaded = true } }
     LaunchedEffect(Unit) { load() }
     fun act(s: JSONObject, action: String) {
@@ -377,7 +377,7 @@ class AdminUserDetailPage : PageScreen() {
     val c = ctx(); val scope = rememberCoroutineScope()
     var userId by remember { mutableStateOf("") }
     var data by remember { mutableStateOf<JSONObject?>(null) }
-    var loaded by remember { mutableStateOf(false) }; var emailLoaded by remember { mutableStateOf(false) }; var guestLoaded by remember { mutableStateOf(false) }; var partialFailed by remember { mutableStateOf(false) }
+    var loaded by remember { mutableStateOf(false) }
     var noteText by remember { mutableStateOf("") }
     var feature by remember { mutableStateOf("") }
     suspend fun load(id: String) {
