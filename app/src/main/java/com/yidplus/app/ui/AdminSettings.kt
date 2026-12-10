@@ -491,7 +491,7 @@ class AdminAdsControlPage : PageScreen() {
             val current = s.strOrNull(key) ?: "Not set"
             SettingRow(Sym.Sell, label, sub, value = current) {
               editCap = key
-              draft = s.strOrNull(key) ?: ""
+              draft = current.takeIf { it != "Not set" } ?: ""
             }
           }
         }
