@@ -86,7 +86,7 @@ data class Clip(val key: String, val fromSrc: Boolean, val video: String, val po
             val creators = j.optJSONObject("creators") ?: JSONObject()
             return j.optJSONArray("items").objects().map { it ->
                 val cr = creators.optJSONObject(it.str("cr"))
-                Clip(it.str("id"), true, it.str("u"), it.strOrNull("p"), it.str("c"), cr?.str("n") ?: "", it.str("cr"),
+                Clip(it.str("id"), true, Api.abs(it.str("u")) ?: "", Api.abs(it.strOrNull("p")), it.str("c"), cr?.str("n") ?: "", it.str("cr"),
                     cr?.strOrNull("a"), cr?.optInt("v") == 1, it.optInt("d"), it.optLong("z"), 0, 0, false, it.str("v"), it.strOrNull("t"))
             }
         }
