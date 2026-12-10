@@ -1,3 +1,9 @@
+## 2.31.4
+
+- Video channels: the owner or an admin can now remove a video channel from Channels -> Videos. After confirming, the channel disappears from the list and from Shorts.
+- Removed video channels: a new page in the Admin hub lists removed video channels, each with an Unblock button to restore it.
+- Removed video channels no longer appear in the video channels list or in Shorts.
+
 ## 2.31.3
 
 - Admin hub now shows the real live numbers instead of zeros, and shows an error when the numbers cannot be loaded.
