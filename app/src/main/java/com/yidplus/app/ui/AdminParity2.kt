@@ -247,7 +247,7 @@ class AdminExportPage : PageScreen() {
                 dm.enqueue(req)
                 status = "Download started. Check Downloads."
               } catch (e: Exception) {
-                status = "Download failed: " + (e.message ?: "")
+                status = "Download failed. Please try again."
               }
             }
           }, Modifier.fillMaxWidth())
