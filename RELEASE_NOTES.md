@@ -1,3 +1,6 @@
+## 2.31.6
+- Shorts: fixed black videos and missing posters. Stale saved and cached clips no longer keep old media links, and creator, Following, Saved and Channels clips now load their video and poster correctly.
+
 ## 2.31.5
 - Admin hub: when the server's health check or diagnostics reports a problem, a warning strip now appears at the top, with a button to open diagnostics.
 - Chats, Channels and Shorts open from the saved list right away and refresh quietly in the background.
