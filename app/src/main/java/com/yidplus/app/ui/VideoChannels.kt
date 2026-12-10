@@ -84,6 +84,7 @@ fun SoVideoChannelsList(query: String) {
                     }
                     SoDivider(82.dp)
                 }
+            }
                 
         }
     }
