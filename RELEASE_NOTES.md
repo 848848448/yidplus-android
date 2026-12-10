@@ -5,6 +5,7 @@
 - Channels: hiding and unhiding a channel from the app now works, and the change shows right away.
 - Ads control: the edit dialog for an ads cap now opens with the current value already filled in.
 - Update reminder: when a newer version is available, the app shows an update prompt with the new version and its notes, up to 3 times a day, until you update.
+- Shorts: videos and posters now load again instead of staying black.
 
 ## 2.31.2
 
