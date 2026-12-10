@@ -1,3 +1,11 @@
+## 2.31.3
+
+- Admin hub now shows the real live numbers instead of zeros, and shows an error when the numbers cannot be loaded.
+- Channels: the Videos list now scrolls through every video channel instead of stopping after 60.
+- Channels: hiding and unhiding a channel from the app now works, and the change shows right away.
+- Ads control: the edit dialog for an ads cap now opens with the current value already filled in.
+- Update reminder: when a newer version is available, the app shows an update prompt with the new version and its notes, up to 3 times a day, until you update.
+
 ## 2.31.2
 
 - Admin settings now show the real saved values: toggles use the same values the web admin uses, so features that are on no longer show as OFF, and absent settings use the web default instead of false.
