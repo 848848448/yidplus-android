@@ -44,7 +44,7 @@ fun soVideoRecent(j: JSONObject): Map<String, String> {
 /** Channels > Videos: every Status video creator as a channel row (photo, name, verified, "Videos"); a row opens that creator's videos. */
 @Composable
 fun SoVideoChannelsList(query: String) {
-    val scope = rememberCoroutineScope()    val goneKeys = remember { mutableStateListOf<String>() }
+    val scope = rememberCoroutineScope(); val goneKeys = remember { mutableStateListOf<String>() }
     val res = remember(Session.me?.id) { Store.res("/api/src-shorts?creators", ::soVideoChannels) };   val c = ctx();   val canRemove = adminIsOwner || Session.me?.role == "admin_super" || Session.me?.role == "admin_limited";   var confirmRemove by remember { mutableStateOf<SoVideoCh?>(null) };
     val rec = remember(Session.me?.id) { Store.res("/api/src-shorts?n=60", ::soVideoRecent) }
     LaunchedEffect(res, rec, Net.online, SoRefresh.tick) {
