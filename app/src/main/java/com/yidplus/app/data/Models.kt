@@ -87,10 +87,10 @@ data class Clip(val key: String, val fromSrc: Boolean, val video: String, val po
             return j.optJSONArray("items").objects().map { it ->
                 val cr = creators.optJSONObject(it.str("cr"))
                 Clip(it.str("id"), true, Api.abs(it.str("u")) ?: "", Api.abs(it.strOrNull("p")), it.str("c"), cr?.str("n") ?: "", it.str("cr"),
-                    cr?.strOrNull("a"), cr?.optInt("v") == 1, it.optInt("d"), it.optLong("z"), 0, 0, false, it.str("v"), it.strOrNull("t"))
+                    Api.abs(cr?.strOrNull("a")), cr?.optInt("v") == 1, it.optInt("d"), it.optLong("z"), 0, 0, false, it.str("v"), it.strOrNull("t"))
             }
         }
-        fun upload(j: JSONObject) = Clip(j.str("id"), false, Api.abs(j.str("media_url"))!!, null, j.str("caption"), j.str("nick"), j.str("owner_id"),
+        fun upload(j: JSONObject) = Clip(j.str("id"), false, Api.abs(j.str("media_url")) ?: "", null, j.str("caption"), j.str("nick"), j.str("owner_id"),
             Api.abs(j.strOrNull("photo_url")), j.optBoolean("verified"), 0, 0, j.optInt("likes"), j.optInt("comments"), j.optBoolean("liked"), j.str("id"), j.strOrNull("created_at"))
     }
 }
