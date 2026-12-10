@@ -90,6 +90,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -608,7 +610,12 @@ private fun ShortPage(s: Clip, current: Boolean, player: androidx.media3.exoplay
         val w = if (maxWidth >= 600.dp && maxWidth > maxHeight) maxHeight * 9f / 16f else maxWidth
         val small = maxHeight < 560.dp
         Box(Modifier.width(w).fillMaxHeight().pointerInput(s.key) { detectTapGestures(onTap = { onTap() }, onDoubleTap = { like() }) }) {
-            if (s.poster != null) AsyncImage(s.poster, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+            if (s.poster != null) {
+                // Blurred backdrop + fitted poster: a tiny poster never becomes a blurry full screen.
+                AsyncImage(s.poster, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().blur(28.dp))
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))
+                AsyncImage(s.poster, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+            }
             if (current) AndroidView(factory = { ctx ->
                 (LayoutInflater.from(ctx).inflate(R.layout.short_player, null) as PlayerView).also { it.player = player }
             }, update = { it.player = player }, modifier = Modifier.fillMaxSize())
