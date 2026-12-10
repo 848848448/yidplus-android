@@ -88,7 +88,7 @@ fun AdminTag(text: String, color: Color) {
 /** Runs one admin write and says how it went, the way the site's toasts do. */
 fun adminDo(c: android.content.Context, scope: CoroutineScope, ok: String, after: () -> Unit = {}, call: suspend () -> Unit) {
     scope.launch {
-        runCatching { call() }.onSuccess { toast(c, ok); after() }.onFailure { toast(c, Api.friendly(it)) }
+        runCatching { call() }.onSuccess { runCatching { toast(c, ok) }; runCatching { after() } }.onFailure { runCatching { toast(c, Api.friendly(it)) } }
     }
 }
 
