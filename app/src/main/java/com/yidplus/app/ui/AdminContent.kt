@@ -40,7 +40,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-// ── Member channels (admin.js buildChannelsMgrPanel: GET /api/channels; verify = PUT /api/admin/users {id: owner_id, verified};
+// ── Member channels (admin.js buildChannelsMgrPanel: GET /api/admin/channels; verify = PUT /api/admin/users {id: owner_id, verified};
 //    delete = DELETE /api/channels?id=; privacy = PUT /api/channels {owner_id, privacy}; hide all / restore all = POST /api/admin/nuclear {category: 'channels', action: 'hide' | 'restore'}) ─────────────────────────────────────────────────────────────────────────────
 
 class AdminChannelsPage : PageScreen() {
@@ -94,6 +94,7 @@ class AdminChannelsPage : PageScreen() {
                         AdminPill(if (hidden) "Unhide" else "Hide", if (hidden) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error) {
                             adminDo(c, scope, if (!hidden) "Channel hidden" else "Channel unhidden", { hid[id] = !hidden }) {
                                 Api.post("/api/admin/channels", JSONObject().put("id", ch.str("id")).put("hidden", !hidden))
+                                res.load(force = true)
                             }
                         }
                         IconBtn(Sym.Delete, "Delete channel", { del = ch }, tint = MaterialTheme.colorScheme.error)
