@@ -11,7 +11,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yidplus.app.data.Api
 import com.yidplus.app.data.Res
-import kotlinx.coroutines.launch
+import com.yidplus.app.data.objects
+import com.yidplus.app.data.str
+import com.yidplus.app.data.strOrNull
 import org.json.JSONObject
 
 // Removed video channels: the per-creator blocklist (/api/admin/blocked-creators).
@@ -27,17 +29,15 @@ class BlockedVideoChannelsPage : PageScreen() {
     val c = ctx()
     val scope = rememberCoroutineScope()
     val res = remember { Res("/api/admin/blocked-creators") { it } }
-    LaunchedEffect(Unit) { res.load() }
-    val data = res.data
-    val hidden = data?.optJSONArray("hidden")?.objects().orEmpty()
-    AdminList("Removed video channels", if (data == null) null else "${hidden.size} removed", res, { scope.launch { res.load(force = true) } }) {
+    AdminList("Removed video channels", sub = "Video channels removed from the list and Shorts", res = res, tick = 0) { d ->
+      val hidden = d.optJSONArray("hidden").objects()
       if (hidden.isEmpty()) {
         item { Text("No video channels have been removed.", Modifier.padding(14.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
       }
-      items(hidden, key = { it.optString("k") }) { o ->
-        val key = o.optString("k")
-        val name = o.optString("n").ifBlank { key }
-        val avatar = o.optString("a").takeIf { it.isNotBlank() }
+      items(hidden, key = { it.str("k") }) { o ->
+        val key = o.str("k")
+        val name = o.str("n").ifBlank { key }
+        val avatar = o.strOrNull("a")
         val videos = o.optInt("v")
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
           SoThumb(avatar, name, 40.dp)
@@ -45,7 +45,7 @@ class BlockedVideoChannelsPage : PageScreen() {
             Text(name, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
             Text(if (videos > 0) "$videos videos" else "Removed from the list and from Shorts", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
-          TextButton({
+          TextButton(onClick = {
             adminDo(c, scope, "Channel restored") {
               Api.post("/api/admin/blocked-creators", JSONObject().put("id", key).put("hidden", false))
               res.load(force = true)
