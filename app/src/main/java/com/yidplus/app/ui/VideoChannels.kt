@@ -45,7 +45,7 @@ fun soVideoRecent(j: JSONObject): Map<String, String> {
 @Composable
 fun SoVideoChannelsList(query: String) {
     val scope = rememberCoroutineScope()
-    val res = remember(Session.me?.id) { Store.res("/api/src-shorts?creators", ::soVideoChannels) }
+    val res = remember(Session.me?.id) { Store.res("/api/src-shorts?creators", ::soVideoChannels) };   val c = ctx();   val canRemove = adminIsOwner || Session.me?.role == "admin_super" || Session.me?.role == "admin_limited";   var confirmRemove by remember { mutableStateOf<SoVideoCh?>(null) };
     val rec = remember(Session.me?.id) { Store.res("/api/src-shorts?n=60", ::soVideoRecent) }
     LaunchedEffect(res, rec, Net.online, SoRefresh.tick) {
         res.load(force = (Net.online && res.offline) || SoRefresh.tick > 0)
@@ -60,7 +60,7 @@ fun SoVideoChannelsList(query: String) {
         else -> {
             // Newest upload first, then everyone else A to Z (the site's order).
             val sorted = remember(all, recent) { all.sortedWith(compareByDescending<SoVideoCh> { recent[it.key] ?: "" }.thenBy { it.name.lowercase() }) }
-            val list = if (q.isEmpty()) sorted else sorted.filter { it.name.contains(q, true) }
+            val list = if (q.isEmpty()) sorted else sorted.filter { it.name.contains(q, true) }; if (confirmRemove != null) { SettingsConfirmDialog("Remove this channel?", "Remove " + confirmRemove!!.name + "? It will disappear from the list and from Shorts.", action = "Remove", danger = true, onOk = { val target = confirmRemove!!; confirmRemove = null; adminDo(c, scope, "Channel removed") { Api.post("/api/admin/blocked-creators", JSONObject().put("id", target.key).put("hidden", true).put("name", target.name).put("avatar", target.avatar ?: "")); res.load(force = true) } }, onDismiss = { confirmRemove = null }) }
             if (list.isEmpty()) SoEmpty(Sym.Search, if (q.isNotEmpty()) "No video channels for \u201c$q\u201d" else "No video channels yet")
             else LazyColumn(Modifier.fillMaxSize()) {
                 item {
@@ -79,8 +79,7 @@ fun SoVideoChannelsList(query: String) {
                                     color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 if (ch.verified) Icon(Sym.Verified, "Verified", tint = BadgeGreen, modifier = Modifier.padding(start = 4.dp).size(17.dp))
                             }
-                            Text("Videos", Modifier.padding(top = 3.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                        }
+                            Text("Videos", Modifier.padding(top = 3.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1); } if (canRemove) TextButton({ confirmRemove = ch }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) { Text("Remove", color = MaterialTheme.colorScheme.error) }
                     }
                     SoDivider(82.dp)
                 }
