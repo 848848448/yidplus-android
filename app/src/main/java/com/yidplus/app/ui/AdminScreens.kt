@@ -93,7 +93,7 @@ class AdminPage : PageScreen() {
         if (sec != null) {
             Nav.open(when (sec) {
                 "users" -> AdminUsersPage()
-                "channels" -> AdminChannelsPage()
+                "channels" -> AdminChannelsPage(); "blocked-video-channels" -> BlockedVideoChannelsPage()
                 "verify" -> AdminVerifyPage()
                 "settings" -> AdminSettingsPage()
                 "ads-control" -> AdminAdsControlPage()
@@ -164,7 +164,7 @@ class AdminPage : PageScreen() {
             SettingsCard("Manage") {
                 AdminRow("Users", "Search, verify, mute, block, roles", Sym.People) { section = "users" }
                 RowDivider(14.dp)
-                AdminRow("Channels", "Verify, hide, privacy, delete", Sym.Podcasts) { section = "channels" }
+                AdminRow("Channels", "Verify, hide, privacy, delete", Sym.Podcasts) { section = "channels" }; AdminRow("Removed video channels", "Video channels removed from the list and Shorts", Sym.Movie) { section = "blocked-video-channels" }
                 RowDivider(14.dp)
                 AdminRow("Verify requests", "Approve or reject badges", Sym.Verified) { section = "verify" }
                 RowDivider(14.dp)
