@@ -28,7 +28,7 @@ fun soVideoChannels(j: JSONObject): List<SoVideoCh> {
     return cr.keys().asSequence().mapNotNull { k ->
         val o = cr.optJSONObject(k) ?: return@mapNotNull null
         val n = o.optString("n", "")
-        if (n.isBlank()) null else SoVideoCh(k, n, o.optString("a", "").ifBlank { null }, o.optInt("v") == 1 || o.optBoolean("v"))
+        if (n.isBlank()) null else SoVideoCh(k, n, Api.abs(o.optString("a", "")), o.optInt("v") == 1 || o.optBoolean("v"))
     }.toList()
 }
 
@@ -97,10 +97,10 @@ suspend fun soLoadCreatorVideos(key: String, name: String, avatar: String?, veri
     val have = Feeds.forYou.items.mapTo(HashSet()) { it.key }
     for (i in 0 until a.length()) {
         val it = a.optJSONObject(i) ?: continue
-        val u = it.optString("u", ""); if (u.isBlank()) continue
+        val u = Api.abs(it.optString("u", "")) ?: continue
         val id = it.optString("id", "").ifBlank { u }
         if (!have.add(id)) continue
-        Feeds.forYou.items.add(Clip(id, true, u, it.optString("p", "").ifBlank { null }, it.optString("c", ""), name, key, avatar, verified,
+        Feeds.forYou.items.add(Clip(id, true, u, Api.abs(it.optString("p", "")), it.optString("c", ""), name, key, avatar, verified,
             it.optInt("d"), it.optLong("z"), 0, 0, false, it.optString("v", "").ifBlank { id }, it.optString("t", "").ifBlank { null }))
     }
 }
