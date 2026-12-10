@@ -71,13 +71,13 @@ class AdminPage : PageScreen() {
     @Composable override fun Content() {
         val c = ctx()
         val scope = rememberCoroutineScope()
-        val statsRes = remember { Res("/api/admin/stats") { it } }
-        val nowRes = remember { Res("/api/admin/insights") { it } }
+        val statsRes = remember { Res("/api/admin/stats") { it.optJSONObject("stats") ?: it } }
+        val nowRes = remember { Res("/api/admin/insights") { it.optJSONObject("stats") ?: it } }
         var flags by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
         var allowFor by remember { mutableStateOf<Triple<String, String, String>?>(null) }
         var section by remember { mutableStateOf<String?>(null) }
         var srcShorts by remember { mutableStateOf<Boolean?>(null) }
-        val stats = statsRes.data // /api/admin/stats returns the counts at the top level; there is no "stats" object
+        val stats = statsRes.data // Both answers are read tolerantly: unwrap a nested "stats" object when present, otherwise use the answer as-is.
         val now = nowRes.data
         val isOwner = adminIsOwner
         val isAdmin = adminIsOwner || Session.me?.role == "admin_super"
@@ -143,7 +143,7 @@ class AdminPage : PageScreen() {
         SettingsPage("Admin", sub = "Manage the site", scrollState = AdminScroll.adminHub) {
             // ── Right now ──
             SettingsCard("Right now") {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { if (stats == null && now == null && (statsRes.error != null || nowRes.error != null)) Text("Could not load live numbers. Check your connection and reopen Admin.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { if (((statsRes.data != null || statsRes.error != null) && (stats == null || !(stats.has("users") || stats.has("messages") || stats.has("shorts") || stats.has("online")))) || ((nowRes.data != null || nowRes.error != null) && (now == null || !(now.has("active_sessions") || now.has("total_users") || now.has("online_now"))))) Text("Could not load live numbers. " + (statsRes.error ?: nowRes.error ?: "The site answered, but without the numbers this screen needs."), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Tile(stats?.optInt("online") ?: now?.optInt("online_now") ?: 0, "Online", Modifier.weight(1f), live = true)
                         Tile(now?.optInt("active_sessions") ?: 0, "Sessions", Modifier.weight(1f))
