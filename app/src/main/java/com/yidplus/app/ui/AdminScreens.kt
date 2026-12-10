@@ -77,6 +77,8 @@ class AdminPage : PageScreen() {
         var allowFor by remember { mutableStateOf<Triple<String, String, String>?>(null) }
         var section by remember { mutableStateOf<String?>(null) }
         var srcShorts by remember { mutableStateOf<Boolean?>(null) }
+        var diag by remember { mutableStateOf<JSONObject?>(null) }
+        var health by remember { mutableStateOf<JSONObject?>(null) }
         val stats = statsRes.data // Both answers are read tolerantly: unwrap a nested "stats" object when present, otherwise use the answer as-is.
         val now = nowRes.data
         val isOwner = adminIsOwner
@@ -88,7 +90,29 @@ class AdminPage : PageScreen() {
                 flags = m
             }
             runCatching { Api.get("/api/admin/app-config") }.onSuccess { srcShorts = it.optBoolean("src_on") }
+            runCatching { Api.get("/api/admin/diagnostics") }.onSuccess { diag = it }
+            runCatching { Api.get("/api/admin/health") }.onSuccess { health = it }
         }
+        
+        // Server warnings: diagnostics + storage health, fetched once when the hub opens
+        
+        val checks = diag?.optJSONArray("checks")?.objects().orEmpty()
+        val warnN = diag?.optJSONObject("summary")?.optInt("warn") ?: 0
+        val failN = diag?.optJSONObject("summary")?.optInt("fail") ?: 0
+        val badLabel = checks.firstOrNull { val s = it.optString("status").lowercase(); s.startsWith("warn") || s.startsWith("fail") }?.optString("label").orEmpty()
+        val badTables = mutableListOf<String>()
+        
+        health?.optJSONObject("counts")?.let { c -> c.keys().forEach { k -> if (c.isNull(k)) badTables += k } }
+        val r2Bad = health?.optJSONObject("r2")?.optString("error").orEmpty().isNotBlank()
+        val showWarn = warnN > 0 || failN > 0 || badLabel.isNotEmpty() || badTables.isNotEmpty() || r2Bad
+        val diagParts = listOfNotNull(if (failN > 0) "$failN fail" else null, if (warnN > 0) "$warnN warn" else null, badLabel.takeIf { it.isNotBlank() }).joinToString(", ")
+        val healthParts = listOfNotNull(if (badTables.isNotEmpty()) "count failed for " + badTables.joinToString(", ") else null, if (r2Bad) "file storage check failed" else null).joinToString("; ")
+        val warnText = buildString {
+            if (diagParts.isNotEmpty()) append("Diagnostics: $diagParts")
+            if (healthParts.isNotEmpty()) append((if (isNotEmpty()) "\n" else "") + "Storage: $healthParts")
+        }
+        
+        
         val sec = section
         if (sec != null) {
             Nav.open(when (sec) {
@@ -141,6 +165,15 @@ class AdminPage : PageScreen() {
             section = null
         }
         SettingsPage("Admin", sub = "Manage the site", scrollState = AdminScroll.adminHub) {
+            if (showWarn) {
+                SettingsCard {
+                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                        Text("Server warnings", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.error)
+                        Text(warnText, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
+                        PrimaryButton("View diagnostics", { section = "diagnostics" }, Modifier.padding(top = 10.dp))
+                    }
+                }
+            }
             // ── Right now ──
             SettingsCard("Right now") {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { if (((statsRes.data != null || statsRes.error != null) && (stats == null || !(stats.has("users") || stats.has("messages") || stats.has("shorts") || stats.has("online")))) || ((nowRes.data != null || nowRes.error != null) && (now == null || !(now.has("active_sessions") || now.has("total_users") || now.has("online_now"))))) Text("Could not load live numbers. " + (statsRes.error ?: nowRes.error ?: "The site answered, but without the numbers this screen needs."), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
