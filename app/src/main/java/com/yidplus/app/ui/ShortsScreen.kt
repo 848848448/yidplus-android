@@ -371,7 +371,7 @@ fun ShortsScreen() {
     }
 
     val player = remember { Media.player(c).apply { repeatMode = Player.REPEAT_MODE_ONE; volume = if (Prefs.muted) 0f else 1f } }
-    var paused by remember { mutableStateOf(false) }
+    var paused by remember { mutableStateOf(false) }; var pausedKey by remember { mutableStateOf<String?>(null) }; var settledKey by remember { mutableStateOf<String?>(null) } // pause belongs to one clip only: arriving at a new short always autoplays it
     var speed by remember { mutableFloatStateOf(1f) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
@@ -397,7 +397,7 @@ fun ShortsScreen() {
                 if (t0 > 0) { android.util.Log.i("YidPerf", "Shorts video playing ${android.os.SystemClock.elapsedRealtime() - t0} ms after swipe"); swipeAt[0] = 0 }
             }
             override fun onPlaybackStateChanged(playbackState: Int) {
-                buffering = playbackState == Player.STATE_BUFFERING || playbackState == Player.STATE_IDLE
+                buffering = playbackState == Player.STATE_BUFFERING || playbackState == Player.STATE_IDLE; if (playbackState == Player.STATE_READY && !paused && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) player.play() // a settled short that is ready must be playing unless the user paused this clip
             }
         }
         player.addListener(l); onDispose { player.removeListener(l) }
@@ -415,7 +415,7 @@ fun ShortsScreen() {
     DisposableEffect(player, pager) {
         val l = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_ENDED) {
+                if (state == Player.STATE_ENDED) { paused = false; pausedKey = null // auto-advance must autoplay the next short, never inherit a pause
                     val cur = pager.currentPage
                     if (cur < itemsNow.value.size - 1) scope.launch { pager.animateScrollToPage(cur + 1) }
                     else if (itemsNow.value.size > 1) scope.launch { pager.animateScrollToPage(0) } else scope.launch { player.seekTo(0); player.play() }
@@ -453,7 +453,7 @@ fun ShortsScreen() {
             val items = itemsNow.value
             val s = items.getOrNull(page) ?: return@collect
             swipeAt[0] = android.os.SystemClock.elapsedRealtime()
-            player.setMediaItem(MediaItem.fromUri(s.video)); player.prepare(); player.playWhenReady = !paused
+            if (pausedKey != s.key) { paused = false; pausedKey = null }; settledKey = s.key; player.setMediaItem(MediaItem.fromUri(s.video)); player.prepare(); player.playWhenReady = !paused; if (!paused) player.play() // swiping or auto-advancing to a short starts it at once; only a pause tapped on this same clip holds
             player.setPlaybackParameters(PlaybackParameters(speed))
             if ((tab == ShortsTab.ForYou || tab == ShortsTab.Uploads) && feed.items === items) feed.vet(c, page, 4)
             if (tab == ShortsTab.Following) for (j in page until minOf(items.size, page + 4)) {
@@ -508,7 +508,7 @@ fun ShortsScreen() {
             }
         }
     }
-    fun togglePause() { paused = !paused; player.playWhenReady = !paused }
+    fun togglePause() { paused = !paused; pausedKey = if (paused) settledKey else null; player.playWhenReady = !paused; if (!paused) player.play() }
     fun go(d: Int) { if (items.isEmpty()) return; val cur = pager.currentPage.coerceIn(0, items.size - 1); val canLoop = tab == ShortsTab.Saved || tab == ShortsTab.Following || who != null || feed.atEnd; val t = when { d > 0 && cur >= items.size - 1 -> if (canLoop) 0 else cur; d < 0 && cur <= 0 -> if (canLoop) items.size - 1 else 0; else -> (cur + d).coerceIn(0, items.size - 1) }; scope.launch { runCatching { pager.animateScrollToPage(t) } } }
     val tabs = ShortsTab.values().filter { !(Feeds.feedOff && (it == ShortsTab.ForYou || it == ShortsTab.All || it == ShortsTab.Following)) }
 
