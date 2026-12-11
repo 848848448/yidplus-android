@@ -1,3 +1,6 @@
+## 2.31.8
+- Shorts: fixed autoplay. When a short finishes, the next short now starts playing by itself, and swiping to a short starts it right away. You no longer need to press play on every short. Tapping to pause still pauses the short you are watching.
+
 ## 2.31.7
 - Shorts: new All tab with every video, newest first. It keeps loading older videos and loops back to the start at the end.
 - Shorts: new videos now appear at the top when you open Shorts or switch to For You or All. Videos you already watched no longer bury new ones.
