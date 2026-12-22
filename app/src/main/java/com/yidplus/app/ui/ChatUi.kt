@@ -1,6 +1,11 @@
 package com.yidplus.app.ui
 
 import android.Manifest
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -188,7 +193,13 @@ internal fun ChEmpty(icon: ImageVector, text: String, modifier: Modifier = Modif
 /** Skeleton rows while the list loads (instead of a bare spinner). */
 @Composable
 internal fun ChSkeleton(rows: Int = 8) {
-    val c = MaterialTheme.colorScheme.onSurface.copy(alpha = .08f)
+    val shimmer = rememberInfiniteTransition(label = "skeleton").animateFloat(
+        initialValue = 0.05f,
+        targetValue = 0.14f,
+        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+        label = "skeletonAlpha"
+    )
+    val c = MaterialTheme.colorScheme.onSurface.copy(alpha = shimmer.value)
     Column(Modifier.fillMaxSize()) {
         repeat(rows) {
             Row(Modifier.fillMaxWidth().height(72.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
