@@ -1,0 +1,224 @@
+[05:43:41] install: Success
+    versionCode=95 minSdk=24 targetSdk=34
+    versionName=0.0.95
+[05:43:44] screen 480x640 @ 240 dpi
+Starting: Intent { cmp=com.yidplus.app/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: com.yidplus.app/.MainActivity
+TotalTime: 944
+WaitTime: 947
+Complete
+[05:43:45] shot 00-splash
+[05:43:53] shot 01-start
+[05:43:53] bottom bar = the site's own (read from yidplus.com/api/settings): "feat_guest":"on" "feat_music":"off" 
+[05:43:53] tab Home
+[05:43:58] shot 01-home
+[05:44:01] FOCUS after DOWN:  text="" content-desc="" bounds="[339,51][405,123]"
+[05:44:01] shot 02-home-dpad
+[05:44:05] FOCUS after DOWN DOWN:  text="" content-desc="" bounds="[363,495][477,567]"
+[05:44:05] shot 03-home-dpad-3
+[05:44:14] FOCUS after OK (open channel):  text="" content-desc="" bounds="[24,263][456,335]"
+[05:44:14] shot 04-channel
+[05:44:18] FOCUS after DOWN DOWN in channel:  text="" content-desc="" bounds="[24,421][456,493]"
+[05:44:18] shot 05-channel-dpad
+[05:44:25] shot 06-channel-media
+[05:44:29] FOCUS after BACK:  text="" content-desc="" bounds="[24,421][456,493]"
+[05:44:32] FOCUS after BACK to list:  text="" content-desc="" bounds="[0,303][480,375]"
+[05:44:33] shot 07-back-to-home
+[05:44:48] shot 06a-gallery-open
+[05:44:48] gallery opened: text="2 / 15"
+[05:44:53] shot 06b-gallery-swiped
+[05:44:53] after swipe left: text="3 / 15"
+[05:44:56] shot 06c-gallery-zoomed
+[05:45:00] zoomed + swipe (should stay): text="3 / 15"
+[05:45:08] keypad RIGHT: text="4 / 15"
+[05:45:13] shot 06d-gallery-closed
+[05:45:13] after drag down: closed
+[05:45:13] GALLERY PASS
+[05:45:13] open https://yidplus.com/chat
+[05:45:19] shot 08-chats
+[05:45:21] FOCUS after chats opened:  (no text)  nothing focused
+[05:45:29] shot 09-chat-room
+[05:45:31] FOCUS after OK (open chat):  text="" content-desc="" bounds="[323,144][456,216]"
+[05:45:33] shot 10-chats-back
+[05:45:33] open https://yidplus.com/chat
+[05:45:38] shot A0-chats-list
+[05:45:41] shot A1-chats-search
+[05:45:49] shot A2-chats-search-results
+[05:45:52] shot A2b-search-closed-by-back
+[05:45:53] open https://yidplus.com/chat
+[05:46:06] shot A3-chat-room-bubbles
+[05:46:07] FOCUS after OK on the first chat:  text="" content-desc="" bounds="[66,191][460,326]"
+[05:46:10] shot A4-chat-menu
+[05:46:18] shot A5-chat-info
+[05:46:22] shot A5b-back-in-chat
+[05:46:26] shot A6-message-actions
+[05:46:32] shot A7-back-to-list
+[05:46:38] shot A8-notification-chat
+[05:46:40] shot A8b-notification-expanded
+[05:46:40] expand button: 397 319 469 391 
+[05:46:41] stacked messages shown:       1 text="I'll be there at 8" 
+[05:46:41] notification Reply button: 108 394 204 466 
+[05:46:46] shot A9-notification-reply-box
+[05:46:47] reply box: 
+[05:46:52] open https://yidplus.com/shorts
+[05:47:02] shot 11-shorts-hint
+[05:47:09] shot 12-shorts-playing
+[05:47:18] shot 13-shorts-next
+[05:47:18] DOWN = next video
+[05:47:32] shot 13b-shorts-swiped
+[05:47:32] 3 light swipes up = 3 videos on
+[05:47:35] dedupe: checked 8 videos: removed 0 re-posted duplicates; left: same id 0, same file 0, same picture+length 0
+[05:47:35] DEDUPE FAIL
+[05:47:37] shot 14-shorts-paused
+[05:47:41] shot 15-shorts-liked
+[05:47:41] key 1 = like
+[05:47:48] shot 16-shorts-comments
+[05:47:48] key 3 = comments
+[05:48:02] shot 17-shorts-uploads
+[05:48:02] * * = Uploads tab
+[05:48:12] FOCUS after BACK from Shorts:  text="" content-desc="" bounds="[0,303][480,375]"
+[05:48:12] shot 18-after-shorts-back
+[05:48:12] tab Home
+[05:48:16] shot B01-channels-telegram
+[05:48:20] tapui 'Members'
+[05:48:25] shot B02-channels-members
+[05:48:28] tapui 'Recent'
+[05:48:31] shot B03-channels-recent
+[05:48:35] tapui 'Members'
+[05:48:45] shot B04-member-channel
+[05:48:46] FOCUS after tap a member channel:  (no text)  nothing focused
+[05:48:50] tapui 'Shorts \([0-9]+\)'
+[05:48:51] shot B05-member-channel-shorts
+[05:48:51] tab Home
+[05:48:56] tapui 'Telegram'
+[05:49:06] shot B06-tg-channel-joinbar
+[05:49:08] tapui: 'More' not on screen
+[05:49:09] shot B07-tg-channel-menu
+[05:49:10] tapui: 'Channel info' not on screen
+[05:49:14] shot B08-tg-channel-info
+[05:49:14] tab Home
+[05:49:20] tapui 'Search'
+[05:49:22] shot B09-channels-search
+[05:49:26] shot B10-channels-search-typed
+[05:49:29] tapui 'Search all of YID PLUS'
+[05:49:34] shot B11-global-search
+[05:49:38] tapui 'Telegram'
+[05:49:40] shot B12-global-search-telegram
+[05:49:45] tab Home
+[05:49:50] tapui 'Profile'
+[05:49:51] shot B13-avatar-menu
+[05:49:54] tab Home
+[05:49:55] open https://yidplus.com/shorts
+[05:50:11] shot B14-shorts-creator-page
+[05:50:11] key 8 = creator page
+[05:50:11] open https://yidplus.com/shorts
+[05:50:20] shot B15-shorts-search
+[05:50:20] key 9 = search
+[05:50:24] open https://yidplus.com/shorts
+[05:50:33] shot B16-shorts-upload
+[05:50:33] key 7 = upload (signed out: sign-in prompt)
+[05:50:36] open https://yidplus.com/music
+[05:50:40] shot 19a-music-off-on-site
+[05:50:42] FOCUS after open /music while the site has Music off:  text="" content-desc="" bounds="[0,303][480,375]"
+[05:50:44] open https://yidplus.com/music
+[05:50:50] shot 19-music
+[05:50:53] FOCUS after DOWN in music:  text="" content-desc="" bounds="[195,495][285,567]"
+[05:51:00] shot 20-music-playing
+[05:51:00] OK = play
+[05:51:03] shot 21-music-player
+[05:51:05] FOCUS after player opened:  text="" content-desc="" bounds="[192,523][288,568]"
+[05:51:08] shot 22-music-notification
+[05:51:11] tab Profile
+[05:51:14] shot 23-profile-signin
+[05:51:16] FOCUS after profile opened:  text="" content-desc="" bounds="[24,263][456,335]"
+[05:51:20] FOCUS after DOWN DOWN in sign-in form:  text="" content-desc="" bounds="[24,421][456,493]"
+[05:51:20] shot 24-profile-dpad
+[05:51:33] FOCUS after DOWN x8 (settings):  text="" content-desc="" bounds="[0,372][480,493]"
+[05:51:33] shot 25-settings
+[05:51:44] shot 26-check-updates
+[05:51:47] qa_page demo
+[05:51:47] shot set40-settings-signed-in
+[05:52:04] FOCUS after DOWN x12 in settings:  text="" content-desc="" bounds="[309,437][444,509]"
+[05:52:04] shot set40b-settings-scrolled
+[05:52:30] FOCUS after OK on first row:  text="" content-desc="" bounds="[244,385][444,457]"
+[05:52:30] shot set40c-dpad-opened
+[05:52:35] qa_page demo:EditProfile
+[05:52:36] shot set41-edit-profile
+[05:52:40] qa_page demo:Privacy
+[05:52:40] shot set42-privacy
+[05:52:44] qa_page demo:Security
+[05:52:44] shot set43-security
+[05:52:49] qa_page demo:NotifPrefs
+[05:52:49] shot set44-notification-prefs
+[05:52:53] qa_page demo:Blocked
+[05:52:53] shot set45-blocked
+[05:52:58] qa_page demo:FollowRequests
+[05:52:58] shot set46-follow-requests
+[05:53:02] qa_page demo:Feedback
+[05:53:02] shot set47-feedback
+[05:53:06] qa_page demo:About
+[05:53:07] shot set48-about
+[05:53:12] qa_page demo:Admin
+[05:53:12] shot set49-admin
+[05:53:20] shot set49b-admin-features
+[05:53:27] qa_page demo
+[05:53:27] shot set50-settings-dark
+[05:53:30] qa_page demo:EditProfile
+[05:53:30] shot set51-edit-profile-dark
+[05:53:36] qa_page demo:Admin
+[05:53:36] shot set52-admin-dark
+[05:53:42] qa_page off
+[05:53:42] tab Profile
+[05:53:44] shot set53-settings-signed-out-again
+[05:53:47] tab Home
+[05:53:51] shot 27-home-dark
+[05:53:51] open https://yidplus.com/chat
+[05:53:56] shot 28-chats-dark
+[05:53:56] tab Profile
+[05:53:59] shot 29-profile-dark
+[05:54:12] shot 30-offline-home
+[05:54:12] open https://yidplus.com/music
+[05:54:16] shot 31-offline-music
+[05:54:28] tab Home
+[05:54:33] shot 32-back-online
+Success
+[05:55:28] tab Home
+[05:56:05] screen 1080x2400 @ 420 dpi
+[05:56:14] shot 40-phone-home
+[05:56:22] shot 41-phone-channel
+[05:56:23] open https://yidplus.com/chat
+[05:56:27] shot 42-phone-chats
+[05:56:27] open https://yidplus.com/shorts
+[05:56:41] shot 43-phone-shorts
+[05:56:41] open https://yidplus.com/music
+[05:56:45] shot 44-phone-music
+[05:56:45] tab Profile
+[05:56:48] shot 45-phone-profile
+[05:56:51] screen 2400x1080 @ 420 dpi
+[05:56:59] shot 46-phone-landscape-home
+[05:56:59] open https://yidplus.com/shorts
+[05:57:12] shot 47-phone-landscape-shorts
+[05:57:15] screen 1600x2560 @ 320 dpi
+[05:57:23] shot 50-tablet-portrait-home
+[05:57:31] shot 51-tablet-portrait-channel
+[05:57:31] open https://yidplus.com/chat
+[05:57:35] shot 55-tablet-portrait-chats
+[05:57:35] open https://yidplus.com/shorts
+[05:57:49] shot 56-tablet-portrait-shorts
+[05:57:49] open https://yidplus.com/music
+[05:57:53] shot 57-tablet-portrait-music
+[05:57:55] screen 2560x1600 @ 320 dpi
+[05:58:03] shot 58-tablet-landscape-home
+[05:58:19] shot 52-tablet-landscape-channel
+[05:58:19] open https://yidplus.com/chat
+[05:58:24] shot 53-tablet-landscape-chats
+[05:58:24] open https://yidplus.com/shorts
+[05:58:38] shot 54-tablet-landscape-shorts
+[05:58:38] open https://yidplus.com/music
+[05:58:42] shot 59-tablet-landscape-music
+[05:58:42] tab Profile
+[05:58:45] shot 60-tablet-landscape-profile
+[05:58:45] signed-in fixture block skipped (QA_SKIP_FX=1; run in full on the feature branch)
+push: 12-22 05:58:46.727  7796  7796 I YidplusPush: probe: no token (IOException: java.util.concurrent.ExecutionException: java.io.IOException: MISSING_INSTANCEID_SERVICE)

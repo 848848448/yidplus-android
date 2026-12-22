@@ -1,0 +1,65 @@
+first start: TotalTime: 944
+first start: WaitTime: 947
+cold start 1 (before profile compile): TotalTime: 469
+cold start 2 (before profile compile): TotalTime: 481
+cold start 3 (before profile compile): TotalTime: 614
+cold start 1 (baseline profile compiled): TotalTime: 498
+cold start 2 (baseline profile compiled): TotalTime: 430
+cold start 3 (baseline profile compiled): TotalTime: 493
+Total frames rendered: 3
+Janky frames: 2 (66.67%)
+50th percentile: 133ms
+90th percentile: 150ms
+95th percentile: 150ms
+99th percentile: 150ms
+Number Slow UI thread: 0
+Number Slow bitmap uploads: 0
+Number Slow issue draw commands: 2
+50th gpu percentile: 4ms
+90th gpu percentile: 9ms
+95th gpu percentile: 9ms
+99th gpu percentile: 9ms
+push: 12-22 05:58:46.727  7796  7796 I YidplusPush: probe: no token (IOException: java.util.concurrent.ExecutionException: java.io.IOException: MISSING_INSTANCEID_SERVICE)
+12-22 05:43:45.590  2513  2513 I YidPerf : Chats content 1343 ms after process start
+12-22 05:43:53.225  2513  2513 I YidPerf : Home content 47 ms after open
+12-22 05:44:33.074  2513  2513 I YidPerf : Home content 48 ms after open
+12-22 05:44:33.813  2513  2513 I YidPerf : Channel content 787 ms after open
+12-22 05:45:13.561  2513  2513 I YidPerf : Chats content 61 ms after open
+12-22 05:45:33.841  2513  2513 I YidPerf : Chats content 161 ms after open
+12-22 05:45:53.018  2513  2513 I YidPerf : Chats content 92 ms after open
+12-22 05:45:58.546  2513  2513 I YidPerf : Chat content 532 ms after open
+12-22 05:46:53.290  2513  2513 I YidPerf : Shorts content 996 ms after open
+12-22 05:47:53.903  2513  2513 I YidPerf : Shorts video playing 1056 ms after swipe
+12-22 05:48:12.419  2513  2513 I YidPerf : Home content 42 ms after open
+12-22 05:48:38.612  2513  2513 I YidPerf : UserChannel content 154 ms after open
+12-22 05:49:55.043  2513  2513 I YidPerf : Shorts content 71 ms after open
+12-22 05:50:06.419  2513  2513 I YidPerf : Creator content 28 ms after open
+12-22 05:50:11.795  2513  2513 I YidPerf : Shorts content 82 ms after open
+12-22 05:50:33.369  2513  2513 I YidPerf : Shorts content 8568 ms after open
+12-22 05:50:36.603  2513  2513 I YidPerf : Chats content 56 ms after open
+12-22 05:50:53.345  2513  2513 I YidPerf : Shorts content 54 ms after open
+12-22 05:53:47.825  2513  2513 I YidPerf : Home content 43 ms after open
+12-22 05:53:51.938  2513  2513 I YidPerf : Chats content 43 ms after open
+12-22 05:54:13.083  6107  6107 I YidPerf : Chats content 248 ms after open
+12-22 05:54:28.042  6107  6107 I YidPerf : Home content 53 ms after open
+12-22 05:54:35.675  6261  6261 I YidPerf : Home content 472 ms after process start
+12-22 05:54:44.231  6337  6337 I YidPerf : Home content 512 ms after process start
+12-22 05:54:52.896  6413  6413 I YidPerf : Home content 512 ms after process start
+12-22 05:55:04.929  6498  6498 I YidPerf : Home content 481 ms after process start
+12-22 05:55:13.409  6573  6573 I YidPerf : Home content 402 ms after process start
+12-22 05:55:22.540  6649  6649 I YidPerf : Home content 982 ms after process start
+12-22 05:56:08.574  7221  7221 I YidPerf : Home content 1256 ms after process start
+12-22 05:56:22.301  7221  7221 I YidPerf : Chats content 14982 ms after process start
+12-22 05:56:28.219  7221  7221 I YidPerf : Shorts content 462 ms after open
+12-22 05:56:41.353  7221  7221 I YidPerf : Chats content 24 ms after open
+12-22 05:56:59.584  7418  7418 I YidPerf : Shorts content 432 ms after open
+12-22 05:57:17.907  7545  7545 I YidPerf : Shorts content 1578 ms after process start
+12-22 05:57:31.418  7545  7545 I YidPerf : Chats content 240 ms after open
+12-22 05:57:35.564  7545  7545 I YidPerf : Shorts content 54 ms after open
+12-22 05:57:49.190  7545  7545 I YidPerf : Chats content 25 ms after open
+12-22 05:57:57.411  7715  7715 I YidPerf : Chats content 483 ms after process start
+12-22 05:58:05.194  7796  7796 I YidPerf : Chats content 406 ms after process start
+12-22 05:58:12.605  7796  7796 I YidPerf : Home content 16 ms after open
+12-22 05:58:19.105  7796  7796 I YidPerf : Chats content 14 ms after open
+12-22 05:58:24.758  7796  7796 I YidPerf : Shorts content 366 ms after open
+12-22 05:58:38.026  7796  7796 I YidPerf : Chats content 23 ms after open
