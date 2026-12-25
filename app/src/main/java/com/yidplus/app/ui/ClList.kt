@@ -82,7 +82,7 @@ internal fun ClDrawer(open: Boolean, onClose: () -> Unit) {
                 Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .4f))) {
                     for (a in others) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).tap(RoundedCornerShape(0.dp)) {
                         acctsOpen = false; onClose()
-                        scope.launch { if (!Session.switchTo(a.id)) { toast(c, "Please sign in to this account again"); Session.beginAddAccount(); Nav.go(Tab.Profile) } else Nav.go(Tab.Chats) }
+                        scope.launch { if (!Session.switchTo(a.id)) { toast(c, "Please sign in to this account again"); Session.beginAddAccount(); Nav.clearDetails(); Nav.go(Tab.Profile) } else { Nav.clearDetails(); Nav.go(Tab.Chats) } }
                     }.padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         ChAvatar(a.photo, a.nick, a.id, 40.dp)
                         Text(a.nick, Modifier.weight(1f).padding(start = 16.dp), fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(textDirection = TextDirection.Content))

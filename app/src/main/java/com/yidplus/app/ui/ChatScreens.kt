@@ -527,8 +527,8 @@ LaunchedEffect(room.id, msgs.size, loaded) {
                     ChMenuItem(if (ClLocal.isFavorite(c, room.id)) Sym.StarFill else Sym.StarBorder, if (ClLocal.isFavorite(c, room.id)) "Remove from favorites" else "Add to favorites") { menu = false; val on = ClLocal.toggleFavorite(c, room.id); toast(c, if (on) "⭐ Added to favorites" else "Removed from favorites") }
                     if (me != null && (room.type == "private" || isGroup)) ChMenuItem(Sym.Videocam, "Video call") { menu = false; Nav.open(ChCall(room, "video")) }
                     if (me != null && info != null) ChMenuItem(if (info?.muted == true) Sym.Notifications else Sym.NotificationsOff, if (info?.muted == true) "Unmute notifications" else "Mute notifications") {
-                        menu = false; val m0 = info!!.muted
-                        scope.launch { runCatching { ChatApi.mute(room.id, !m0) }.onSuccess { info = info?.copy(muted = !m0); toast(c, if (m0) "Unmuted" else "Muted"); roomsRes.load(true) }.onFailure { toast(c, Api.friendly(it)) } }
+                        menu = false; val m0 = info?.muted
+                        if (m0 != null) scope.launch { runCatching { ChatApi.mute(room.id, !m0) }.onSuccess { info = info?.copy(muted = !m0); toast(c, if (m0) "Unmuted" else "Muted"); roomsRes.load(true) }.onFailure { toast(c, Api.friendly(it)) } }
                     }
                     if (me != null && room.type != "private" && (info?.inviteCode != null || info?.canManage == true)) ChMenuItem(Sym.Link, "Share invite link") {
                         menu = false; scope.launch { runCatching { info?.inviteCode ?: ChatApi.invite(room.id) }.onSuccess { share(c, "Join \"${room.name}\" on YID PLUS: ${Api.BASE}/chat?join=$it") }.onFailure { toast(c, Api.friendly(it)) } }

@@ -119,16 +119,16 @@ fun GalleryScreen(items: List<GItem>, start: Int) {
         // A short flick is enough for the next photo (like WhatsApp), with a small dark gap between photos while it slides.
         val fling = PagerDefaults.flingBehavior(state = pager, snapPositionalThreshold = 0.22f,
             snapAnimationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow))
-        HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !zoomed, key = { items[it].url }, beyondViewportPageCount = 1,
+        HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !zoomed, key = { items.getOrNull(it)?.url ?: it }, beyondViewportPageCount = 1,
             pageSpacing = 12.dp, flingBehavior = fling) { page ->
-            val item = items[page]
+            val item = items.getOrNull(page) ?: return@HorizontalPager
             Box(Modifier.fillMaxSize().graphicsLayer(translationY = if (page == pager.currentPage) dragY else 0f)) {
                 if (item.video) VideoPage(item, active = page == pager.currentPage && !pager.isScrollInProgress, onDrag = { dy -> dragY = dy })
                 else ZoomPhoto(item.url, onZoom = { z -> if (page == pager.currentPage) zoomed = z }, onDrag = { dy -> dragY = dy })
             }
         }
         Box(Modifier.align(Alignment.TopStart).padding(6.dp)) { IconBtn(Sym.Close, "Close", { Nav.back() }, tint = Color.White) }
-        Box(Modifier.align(Alignment.TopEnd).padding(6.dp)) { IconBtn(Sym.Share, "Share", { share(c, items[pager.currentPage].url) }, tint = Color.White) }
+        Box(Modifier.align(Alignment.TopEnd).padding(6.dp)) { IconBtn(Sym.Share, "Share", { items.getOrNull(pager.currentPage)?.let { share(c, it.url) } }, tint = Color.White) }
         if (items.size > 1) Text("${pager.currentPage + 1} / ${items.size}", color = Color.White, style = MaterialTheme.typography.labelLarge,
             modifier = Modifier.align(Alignment.TopCenter).padding(top = 14.dp).background(Color.Black.copy(alpha = .45f), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 3.dp))
         // WhatsApp shows the photo's caption on a dark strip along the bottom.

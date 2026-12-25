@@ -458,11 +458,19 @@ private fun ChVideoNote(url: String) {
             val d = player.duration
             durationMs = if (d > 0) d else 0L
             progress = if (d > 0) (player.currentPosition.toFloat() / d).coerceIn(0f, 1f) else 0f
-            delay(80)
+            delay(if (playing) 80 else 500) // every composed bubble polling at 80 ms drains weak phones
         }
     }
     Box(Modifier.padding(2.dp).size(VideoNoteSize).clip(CircleShape).background(Color(0xFF263238))
-        .clickable { playing = !playing; if (playing) player.play() else player.pause() }, contentAlignment = Alignment.Center) {
+        .clickable {
+            playing = !playing
+            if (playing) {
+                // play() alone never starts an unprepared player (STATE_IDLE): prepare on
+                // first tap only, so composed-but-unplayed bubbles hold no decoder.
+                if (player.playbackState == Player.STATE_IDLE) player.prepare()
+                player.play()
+            } else player.pause()
+        }, contentAlignment = Alignment.Center) {
         bmp?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
         if (playing) {
             AndroidView(factory = { ctx -> (LayoutInflater.from(ctx).inflate(com.yidplus.app.R.layout.video_note_player, null) as PlayerView).apply {

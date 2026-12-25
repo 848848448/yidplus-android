@@ -77,10 +77,19 @@ fun WebScreen(url: String) {
     var title by remember { mutableStateOf("yidplus.com") }
     Column(Modifier.fillMaxSize()) {
         TopBar(title, onBack = { Nav.back() })
+        val webHolder = remember { arrayOfNulls<WebView>(1) }
+        DisposableEffect(Unit) { onDispose { webHolder[0]?.let { it.stopLoading(); it.webViewClient = WebViewClient(); it.destroy() } } }
         AndroidView(factory = { ctx ->
             val cm = CookieManager.getInstance()
-            Api.session()?.let { cm.setCookie(Api.BASE, "yp_session=$it; Path=/; Secure; HttpOnly") }
-            WebView(ctx).apply {
+            // Sync the WebView cookie to the APP session before loading: signed out means the
+            // WebView cookie is cleared too. Otherwise a stale WebView yp_session (from before
+            // sign-out) is "adopted" back on the first page finish — resurrecting the session
+            // the user just signed out of, even from Privacy/Terms.
+            val tok0 = Api.session()
+            if (tok0 != null) cm.setCookie(Api.BASE, "yp_session=$tok0; Path=/; Secure; HttpOnly")
+            else cm.setCookie(Api.BASE, "yp_session=; Path=/; Secure; HttpOnly; Max-Age=0")
+            cm.flush()
+            WebView(ctx).also { webHolder[0] = it }.apply {
                 settings.javaScriptEnabled = true; settings.domStorageEnabled = true
                 settings.userAgentString = settings.userAgentString + " YIDPLUS-Android"
                 webViewClient = object : WebViewClient() {
@@ -88,7 +97,10 @@ fun WebScreen(url: String) {
                         title = view.title ?: title
                         // Signed up / signed in on the page: the app takes over the same session.
                         val tok = cm.getCookie(Api.BASE)?.split(';')?.map { it.trim() }?.firstOrNull { it.startsWith("yp_session=") }?.substringAfter('=')
-                        if (!tok.isNullOrBlank() && tok != Api.session()) scope.launch { Session.adopt(tok) }
+                        if (!tok.isNullOrBlank() && tok != Api.session()) scope.launch {
+                            Session.adopt(tok)
+                            if (Session.me != null || Api.hasSession()) { Nav.stack.clear(); Nav.clearDetails(); Nav.go(Tab.Chats) }
+                        }
                     }
                 }
                 loadUrl(url)

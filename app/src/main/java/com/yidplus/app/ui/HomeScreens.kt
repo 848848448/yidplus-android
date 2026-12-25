@@ -103,7 +103,11 @@ fun HomeScreen() {
         }
         Box(Modifier.weight(1f)) {
             if (view == 4) SoVideoChannelsList(if (searching) q else "")
-            else if (view >= 2) SoSiteChannelsList(if (searching) q else "", when (view) { 3 -> 1; 5 -> 3; else -> 0 }, header = { SoVideoStrip { view = 4; runCatching { Api.app.getSharedPreferences("social", 0).edit().putInt("chView", 4).apply() } } })
+            // Channels ads (never in Chats): Sponsored Channel gold first, then the Channel Banner.
+            else if (view >= 2) SoSiteChannelsList(if (searching) q else "", when (view) { 3 -> 1; 5 -> 3; else -> 0 }, header = {
+                Column { if (!searching) { SponsoredChannelAd(); ChannelBannerAd() }
+                    SoVideoStrip { view = 4; runCatching { Api.app.getSharedPreferences("social", 0).edit().putInt("chView", 4).apply() } } }
+            })
             else PullToRefreshBox(isRefreshing = pulling, onRefresh = { scope.launch { pulling = true; res.load(force = true); pulling = false } }, modifier = Modifier.fillMaxSize()) {
                 when {
                     list == null && res.error != null -> Problem(res.error!!, res.offline, { scope.launch { res.load(true) } })
@@ -121,6 +125,7 @@ fun HomeScreen() {
                         val vres = remember(Session.me?.id) { Store.res("/api/src-shorts?creators", ::soVideoChannels) }
                         LaunchedEffect(vres.data) { if (vres.data?.isNotEmpty() == true && state.firstVisibleItemIndex <= 1) state.scrollToItem(0) }
                         LazyColumn(Modifier.fillMaxSize(), state = state) {
+                            if (!searching && view == 0) item(key = "ads") { Column { SponsoredChannelAd(); ChannelBannerAd() } }
                             if (!searching && view == 0) item { SoVideoStrip { view = 4; runCatching { Api.app.getSharedPreferences("social", 0).edit().putInt("chView", 4).apply() } } }
                             if (shown.isEmpty()) item { SoEmpty(if (view == 1) Sym.Campaign else Sym.Search,
                                 if (view == 1) "You haven't joined a channel yet. Open one and tap Join." else "No channels found") }
@@ -211,7 +216,7 @@ fun ChannelScreen(ch: TgChannel, inPane: Boolean = false) {
         }
     }
     suspend fun fetch(before: Long?): List<TgPost> = withContext(Dispatchers.IO) {
-        val j = Api.get("/api/telegram-ingest?username=" + ch.username + "&limit=$PAGE" + (before?.let { "&before=$it" } ?: ""))
+        val j = Api.get("/api/telegram-ingest?username=" + soEnc(ch.username) + "&limit=$PAGE" + (before?.let { "&before=$it" } ?: ""))
         j.optJSONArray("posts").objects().map { TgPost.from(ch.username, it) }.filter { before == null || it.id < before }.sortedByDescending { it.id }
     }
     suspend fun refresh() {
@@ -323,8 +328,8 @@ private fun PostCard(p: TgPost, ch: TgChannel, reacts: SoTgReacts, modifier: Mod
                 }
             }.tap(RoundedCornerShape(14.dp)) {
                 when {
-                    p.isVideo || p.isPhoto -> onMedia(p.media!!)
-                    p.isAudio -> Nav.open(Screen.Video(p.media!!, p.title.ifBlank { p.author }))
+                    (p.isVideo || p.isPhoto) && p.media != null -> onMedia(p.media)
+                    p.isAudio && p.media != null -> Nav.open(Screen.Video(p.media, p.title.ifBlank { p.author }))
                     p.text.length > 280 && !expanded -> expanded = true
                     firstUrl != null -> openUrl(c, firstUrl)
                     p.media != null -> openUrl(c, p.media + "&download=1")

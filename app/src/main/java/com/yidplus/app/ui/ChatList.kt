@@ -289,9 +289,10 @@ fun ChatsScreen() {
                             list.filter { ri -> (if (f != null) ri.room.id in f.roomIds else matchTab(ri, tab)) && !(ri.isPrivate && !ri.hasMessages && ri.room.unread == 0)
                                 && (tab != "favorites" || ri.room.id in favSet)
                                 && ((ri.room.id in archSet) == showArchived) }
+                                .distinctBy { it.room.id } // duplicate room ids crash the keyed LazyColumn
                                 .sortedBy { val p = pins.indexOf(it.room.id); if (p < 0) Int.MAX_VALUE else p }
                         }
-                        val tg = if (f == null && (tab == "all" || tab == "channels" || tab == "unread")) tgRes.data.orEmpty().filter { (it.joined || me == null) && (tab != "unread" || it.unread > 0) }.sortedByDescending { it.lastAt ?: "" } else emptyList()
+                        val tg = if (f == null && (tab == "all" || tab == "channels" || tab == "unread")) tgRes.data.orEmpty().filter { (it.joined || me == null) && (tab != "unread" || it.unread > 0) }.distinctBy { it.username }.sortedByDescending { it.lastAt ?: "" } else emptyList()
                         LazyColumn(Modifier.fillMaxSize().nestedScroll(pillScroll), state = listState, contentPadding = fabSafePadding(hasFab = me != null)) {
                             if (me != null && showArchived) item(key = "arch-hdr") {
                                 Row(Modifier.fillMaxWidth().tap(RoundedCornerShape(0.dp)) { showArchived = false }.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
