@@ -77,17 +77,43 @@ class AdminPage : PageScreen() {
         var allowFor by remember { mutableStateOf<Triple<String, String, String>?>(null) }
         var section by remember { mutableStateOf<String?>(null) }
         var srcShorts by remember { mutableStateOf<Boolean?>(null) }
+        var srcErr by remember { mutableStateOf(false) }
+        var srcTry by remember { mutableIntStateOf(0) }
+        // The site's admin endpoints require the PIN session (401 without it): ask once, natively,
+        // verify-pin sets the session cookie, then every native admin call works. No fake zeros.
+        var unlocked by remember { mutableStateOf(SettingsProfile.demo || AdminPin.pin != null) }
         val stats = statsRes.data // Both answers are read tolerantly: unwrap a nested "stats" object when present, otherwise use the answer as-is.
         val now = nowRes.data
         val isOwner = adminIsOwner
         val isAdmin = adminIsOwner || Session.me?.role == "admin_super"
-        LaunchedEffect(Unit) {
+        LaunchedEffect(srcTry, unlocked) {
+            if (!unlocked) return@LaunchedEffect
+            if (SettingsProfile.demo) { srcShorts = true; return@LaunchedEffect }
+            srcErr = false
+            runCatching { Api.get("/api/admin/app-config") }
+                .onSuccess { srcShorts = it.optBoolean("src_on") }.onFailure { srcErr = true }
+        }
+        LaunchedEffect(unlocked) {
+            if (!unlocked) return@LaunchedEffect
+            if (SettingsProfile.demo) {
+                // Demo numbers in the unwrapped shape the Res transform above produces.
+                statsRes.data = JSONObject().put("users", 1834).put("new_today", 12).put("online", 47).put("shorts", 3120).put("messages", 98210).put("channels", 64).put("open_reports", 2)
+                flags = mapOf("feat_music" to "off"); return@LaunchedEffect
+            }
+            launch { statsRes.load(force = true) }
+            launch { nowRes.load(force = true) }
             runCatching { Api.get("/api/settings") }.onSuccess {
                 val m = mutableMapOf<String, String>()
                 it.optJSONObject("settings")?.let { s -> s.keys().forEach { k -> m[k] = s.optString(k) } }
                 flags = m
             }
-            runCatching { Api.get("/api/admin/app-config") }.onSuccess { srcShorts = it.optBoolean("src_on") }
+        }
+        LaunchedEffect(statsRes.error) {
+            if (statsRes.error?.contains("PIN") == true) { AdminPin.pin = null; unlocked = false }
+        }
+        if (!unlocked) {
+            SettingsPage("Admin", sub = "Enter your admin PIN") { AdminPinForm { unlocked = true } }
+            return
         }
         val sec = section
         if (sec != null) {
@@ -145,16 +171,27 @@ class AdminPage : PageScreen() {
             SettingsCard("Right now") {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { if (((statsRes.data != null || statsRes.error != null) && (stats == null || !(stats.has("users") || stats.has("messages") || stats.has("shorts") || stats.has("online")))) || ((nowRes.data != null || nowRes.error != null) && (now == null || !(now.has("active_sessions") || now.has("total_users") || now.has("online_now"))))) Text("Could not load live numbers. " + (statsRes.error ?: nowRes.error ?: "The site answered, but without the numbers this screen needs."), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Tile(stats?.optInt("online") ?: now?.optInt("online_now") ?: 0, "Online", Modifier.weight(1f), live = true)
-                        Tile(now?.optInt("active_sessions") ?: 0, "Sessions", Modifier.weight(1f))
-                        Tile(now?.optInt("total_users") ?: stats?.optInt("users") ?: 0, "Members", Modifier.weight(1f))
-                        Tile(stats?.optInt("new_today") ?: 0, "New today", Modifier.weight(1f))
+                        Tile(stats?.optInt("online") ?: now?.optInt("online_now"), "Online", Modifier.weight(1f), live = true)
+                        Tile(now?.optInt("active_sessions"), "Sessions", Modifier.weight(1f))
+                        Tile(now?.optInt("total_users") ?: stats?.optInt("users"), "Members", Modifier.weight(1f))
+                        Tile(stats?.optInt("new_today"), "New today", Modifier.weight(1f))
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Tile(stats?.optInt("shorts") ?: 0, "Shorts", Modifier.weight(1f))
-                        Tile(stats?.optInt("messages") ?: 0, "Messages", Modifier.weight(1f))
-                        Tile(stats?.optInt("music") ?: 0, "Music", Modifier.weight(1f))
-                        Tile(stats?.optInt("open_reports") ?: 0, "Reports", Modifier.weight(1f), alert = (stats?.optInt("open_reports") ?: 0) > 0)
+                        Tile(stats?.optInt("shorts"), "Shorts", Modifier.weight(1f))
+                        Tile(stats?.optInt("messages"), "Messages", Modifier.weight(1f))
+                        Tile(stats?.optInt("music"), "Music", Modifier.weight(1f))
+                        Tile(stats?.optInt("open_reports"), "Reports", Modifier.weight(1f), alert = (stats?.optInt("open_reports") ?: 0) > 0)
+                    }
+                    if (stats == null && now == null && statsRes.error == null && nowRes.error == null) Text("Loading stats…",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val online = now?.optJSONArray("online_users").objects()
+                    if (online.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
+                        items(online.take(30), key = { it.str("id") }) { u ->
+                            Column(Modifier.width(56.dp).tap(RoundedCornerShape(10.dp)) { Nav.open(AdminUserPage(u.str("id"), u.toString())) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                                Avatar(Api.abs(u.strOrNull("photo_url")), u.str("nickname").ifBlank { "?" }, 44.dp)
+                                Text(u.str("nickname"), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
                     }
                 }
             }
@@ -209,16 +246,16 @@ class AdminPage : PageScreen() {
                 }
                 RowDivider(14.dp)
                 val src = srcShorts
-                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().then(if (src == null && srcErr) Modifier.tap { srcTry++ } else Modifier).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Sym.Movie, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
                     Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                         Text("Outside videos", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                        Text("Let outside videos (YouTube etc.) be added as shorts. " + if (src == null) "Still reading the current setting…" else if (src == true) "✅ Outside videos on" else "🚫 Outside videos off", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Let outside videos (YouTube etc.) be added as shorts. " + when { src == null && srcErr -> "Couldn't read it — tap to try again"; src == null -> "Still reading the current setting…"; src == true -> "✅ Outside videos on · shown in Shorts (All / For You / Following)"; else -> "🚫 Outside videos off · only members' uploads show" }, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(src == true, { on ->
                         scope.launch {
-                            runCatching { Api.post("/api/admin/app-config", JSONObject().put("src_on", on)) }
-                                .onSuccess { srcShorts = on }.onFailure { toast(c, Api.friendly(it)) }
+                            runCatching { if (!SettingsProfile.demo) Api.post("/api/admin/app-config", JSONObject().put("src_on", on)) }
+                                .onSuccess { srcShorts = on; toast(c, if (on) "✅ Outside videos on" else "🚫 Outside videos off") }.onFailure { toast(c, Api.friendly(it)) }
                         }
                     }, enabled = src != null)
                 }
@@ -272,12 +309,12 @@ fun AdminRow(title: String, sub: String, icon: ImageVector, onClick: () -> Unit)
 }
 
 @Composable
-fun Tile(n: Int, label: String, modifier: Modifier = Modifier, alert: Boolean = false, live: Boolean = false) {
+fun Tile(n: Int?, label: String, modifier: Modifier = Modifier, alert: Boolean = false, live: Boolean = false) {
     val scheme = MaterialTheme.colorScheme
     Box(modifier.background(if (alert) scheme.errorContainer else scheme.surfaceContainerHighest, RoundedCornerShape(10.dp)).padding(vertical = 10.dp, horizontal = 8.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("$n", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = if (alert) scheme.onErrorContainer else scheme.onSurface)
+                Text(n?.let { adminN(it) } ?: "—", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = if (alert) scheme.onErrorContainer else if (live) BadgeGreen else scheme.onSurface)
                 if (live) Box(Modifier.size(7.dp).background(Color(0xFF22C55E), RoundedCornerShape(50))) {}
             }
             Text(label, fontSize = 11.sp, color = if (alert) scheme.onErrorContainer else scheme.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)

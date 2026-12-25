@@ -19,7 +19,7 @@ object SiteConfig {
     var qaShowAll by mutableStateOf(false)
     private lateinit var ctx: Context
     private val prefs get() = ctx.getSharedPreferences("site-config", Context.MODE_PRIVATE)
-    private const val DEFAULTS = "{\"feat_music\":\"off\",\"feat_shorts\":\"on\",\"feat_channels\":\"on\",\"feat_guest\":\"on\"}"
+    private const val DEFAULTS = "{\"feat_music\":\"off\",\"feat_shorts\":\"on\",\"feat_channels\":\"on\",\"feat_guest\":\"off\"}"
     private val KEEP = Regex("^(feat_[a-z]+(_allowed_me)?|registration_open|maintenance_mode|maintenance_message|app_title)$")
 
     fun init(c: Context) {
@@ -51,7 +51,9 @@ object SiteConfig {
         else -> true
     }
 
-    val guestOff get() = s["feat_guest"] == "off"
+    /** The app is sign-in only (no guest browsing), whatever the website's guest switch says:
+      * guest defaults off here and a failed settings load can never turn it on. */
+    val guestOff get() = true
     val registrationOpen get() = s["registration_open"] != "false"
     val maintenance get() = s["maintenance_mode"] == "true"
     val maintenanceMessage get() = s["maintenance_message"]?.takeIf { it.isNotBlank() } ?: "We'll be back shortly."

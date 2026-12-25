@@ -214,6 +214,9 @@ class AdminTelegramPage : PageScreen() {
             SectionTitle("On YID PLUS")
         }) { d ->
             val list = d.optJSONArray("channels").objects().filter { it.str("id") !in gone }
+                .distinctBy { it.str("username").trim().removePrefix("@").lowercase() }
+                .sortedBy { it.str("title").ifBlank { it.str("username") }.lowercase() }
+            item { Text("${list.size} channels", Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (list.isEmpty()) item { Text("No Telegram channels yet.", Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             items(list, key = { it.str("id").ifBlank { it.str("username") } }) { ch ->
                 Surface(color = MaterialTheme.colorScheme.surface) {

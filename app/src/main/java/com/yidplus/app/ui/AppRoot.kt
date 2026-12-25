@@ -57,6 +57,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import com.yidplus.app.BuildConfig
+import com.yidplus.app.data.Api
 import com.yidplus.app.data.Net
 import com.yidplus.app.data.Session
 import com.yidplus.app.data.SiteConfig
@@ -83,7 +85,17 @@ fun AppRoot(onExit: () -> Unit) {
         }
         // A feature the owner switched off on the site disappears here too (and its screen closes).
         LaunchedEffect(SiteConfig.s) { if (!SiteConfig.visible(Nav.tab)) Nav.go(Nav.start) }
-        BackHandler { if (!Nav.back()) onExit() }
+        // Sign-in only, no guest: signed out (no session cookie, no saved user) = the full-screen
+        // Sign in / Sign up wall only — no bottom bar, no Settings, nowhere else until signed in.
+        // Signed-in degraded (cookie present, site cannot confirm who, Session.degraded) is NOT
+        // signed out and never sees the wall. QA fixture/demo builds keep their sample screens.
+        if (!BuildConfig.QA && (callCtx as? android.app.Activity)?.intent?.hasExtra("qa_page") == true)
+            android.util.Log.w("YidQaGate", "ignored extra qa_page")
+        val qaDemo = BuildConfig.QA && (SettingsProfile.demo ||
+            (callCtx as? android.app.Activity)?.intent?.hasExtra("qa_page") == true)
+        val signInWall = Session.me == null && !Api.hasSession() && !qaDemo
+        LaunchedEffect(signInWall) { if (signInWall) { Nav.stack.removeAll { it !is Screen.Web }; Nav.clearDetails() } }
+        BackHandler { if (signInWall && Nav.stack.isEmpty()) onExit() else if (!Nav.back()) onExit() }
         val top = Nav.stack.lastOrNull()
         val immersive = top is Screen.Video || top is Screen.Photo || top is Screen.Gallery || (top is PageScreen && top.immersive) || top is Screen.Player || (top == null && Nav.tab == Tab.Shorts)
         val holder = rememberSaveableStateHolder()
@@ -108,13 +120,13 @@ fun AppRoot(onExit: () -> Unit) {
         Box(Modifier.fillMaxWidth().height(WindowInsets.statusBars.asPaddingValues().calculateTopPadding()).background(barTop))
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             Row(Modifier.fillMaxSize()) {
-                if (wide && top !is Screen.Video && top !is Screen.Photo && top !is Screen.Gallery) NavRail()
+                if (!signInWall && wide && top !is Screen.Video && top !is Screen.Photo && top !is Screen.Gallery) NavRail()
                 Column(Modifier.weight(1f).fillMaxHeight()) {
-                    if (!Net.online) OfflineStrip()
-                    if (SiteConfig.maintenance) Notice(SiteConfig.maintenanceMessage)
+                    if (!signInWall && !Net.online) OfflineStrip()
+                    if (!signInWall && SiteConfig.maintenance) Notice(SiteConfig.maintenanceMessage)
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         holder.SaveableStateProvider(Nav.tab.name) {
-                            if (Session.me == null && Nav.tab != Tab.Profile) GuestGate() else
+                            if (signInWall) SignInWall() else
                             when (Nav.tab) {
                                 Tab.Home -> if (twoPane) TwoPane({ HomeScreen() }, { Nav.homeDetail?.let { key(it.ch.username) { ChannelScreen(it.ch, inPane = true) } } ?: EmptyPane("Pick a channel") }) else HomeScreen()
                                 Tab.Chats -> if (twoPane) TwoPane({ ChatsScreen() }, { Nav.chatDetail?.let { key(it.room.id) { ChatScreen(it.room, inPane = true) } } ?: EmptyPane("Pick a chat") }) else ChatsScreen()
@@ -134,7 +146,8 @@ fun AppRoot(onExit: () -> Unit) {
                         val prevTop = remember { androidx.compose.runtime.mutableStateOf<Screen?>(null) }
                         val prevSize = remember { androidx.compose.runtime.mutableStateOf(0) }
                         val prevTab = remember { androidx.compose.runtime.mutableStateOf(Nav.tab) }
-                        val shown = leaving.value ?: top
+                        val shownRaw = leaving.value ?: top
+                        val shown = if (signInWall && shownRaw !is Screen.Web) null else shownRaw
                         val shownImmersive = shown is Screen.Video || shown is Screen.Photo || shown is Screen.Gallery || (shown is PageScreen && shown.immersive) || shown is Screen.Player
                         LaunchedEffect(Nav.stack.size, top, Nav.tab) {
                             val wasTop = prevTop.value
@@ -170,12 +183,12 @@ fun AppRoot(onExit: () -> Unit) {
                             }
                         }
                     }
-                    if (top !is Screen.Player && top !is Screen.Video && top !is Screen.Photo && top !is Screen.Gallery && SiteConfig.visible(Tab.Music)) MiniPlayer()
+                    if (!signInWall && top !is Screen.Player && top !is Screen.Video && top !is Screen.Photo && top !is Screen.Gallery && SiteConfig.visible(Tab.Music)) MiniPlayer()
                     // Like WhatsApp: inside a chat, a channel, a photo/video or any detail screen the bar hides; Back brings it back.
                     // Hidden while the keyboard is up (search, typing), like WhatsApp, so the screen keeps its room.
                     @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
                     val imeUp = WindowInsets.isImeVisible
-                    if (!wide && top == null && !imeUp) BottomBar(dark = immersive)
+                    if (!signInWall && !wide && top == null && !imeUp) BottomBar(dark = immersive)
                 }
             }
             UpdateDialogs()
@@ -223,18 +236,6 @@ private fun EmptyPane(text: String) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Logo(); Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
-        }
-    }
-}
-
-/** The owner turned guest browsing off on the site: signed-out people are asked to sign in, like on the website. */
-@Composable
-private fun GuestGate() {
-    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Logo()
-            Text("Sign in to see chats, Shorts and channels", Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            PrimaryButton("Sign in", { Nav.go(Tab.Profile) }, Modifier.firstFocus())
         }
     }
 }

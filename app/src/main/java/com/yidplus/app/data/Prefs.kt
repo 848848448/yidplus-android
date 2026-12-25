@@ -18,6 +18,10 @@ object Prefs {
   var keypadHintSeen by mutableStateOf(false)
   /** Shorts plays on to the next video by itself when one ends (like the website). On by default. */
   var autoAdvance by mutableStateOf(true)
+  /** Storage keep limit in bytes (WhatsApp "Storage and data"): counted chat/channel/status media
+    * older than the limit is pruned oldest-first. 0 = no limit (the default; nothing is deleted
+    * until the user picks a limit). The Shorts cache is never counted or pruned by this. */
+  var keepLimitBytes by mutableStateOf(0L)
 
   /** Media auto-download (WhatsApp "Storage and data"): whether each kind of chat media downloads
     * on its own, per network. Documents have no rule: files only open when tapped, so nothing ever
@@ -65,6 +69,7 @@ object Prefs {
     theme = p.getInt("theme", 0); muted = p.getBoolean("muted", false); notify = p.getBoolean("notify", true)
     keypadHintSeen = p.getBoolean("keypadHint", false)
     autoAdvance = p.getBoolean("autoAdvance", true)
+    keepLimitBytes = p.getLong("keepLimitBytes", 0L)
     darkFrom = p.getInt("darkFrom", 19); darkTo = p.getInt("darkTo", 7)
     dlPhotoMobile = p.getBoolean("dl_photo_mobile", true); dlPhotoWifi = p.getBoolean("dl_photo_wifi", true); dlPhotoRoaming = p.getBoolean("dl_photo_roaming", false)
     dlVideoMobile = p.getBoolean("dl_video_mobile", false); dlVideoWifi = p.getBoolean("dl_video_wifi", true); dlVideoRoaming = p.getBoolean("dl_video_roaming", false)
@@ -73,6 +78,7 @@ object Prefs {
 
   fun setDarkSchedule(from: Int, to: Int) { darkFrom = from.coerceIn(0, 23); darkTo = to.coerceIn(0, 23); p.edit().putInt("darkFrom", darkFrom).putInt("darkTo", darkTo).apply() }
   fun enableAutoAdvance(v: Boolean) { autoAdvance = v; p.edit().putBoolean("autoAdvance", v).apply() }
+  fun setKeepLimit(bytes: Long) { keepLimitBytes = bytes.coerceAtLeast(0L); p.edit().putLong("keepLimitBytes", keepLimitBytes).apply() }
   fun setThemeMode(v: Int) { theme = v; p.edit().putInt("theme", v).apply() }
   fun setMute(v: Boolean) { muted = v; p.edit().putBoolean("muted", v).apply() }
   fun enableNotify(v: Boolean) { notify = v; p.edit().putBoolean("notify", v).apply() }

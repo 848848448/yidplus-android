@@ -144,14 +144,14 @@ class AdminAnalyticsPage : PageScreen() {
             SettingsCard("Totals") {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Tile(now?.optInt("online_now") ?: s?.optInt("online") ?: 0, "Online", Modifier.weight(1f), live = true)
-                        Tile(now?.optInt("total_users") ?: s?.optInt("users") ?: 0, "Members", Modifier.weight(1f))
-                        Tile(s?.optInt("new_today") ?: 0, "New today", Modifier.weight(1f))
+                        Tile(now?.optInt("online_now") ?: s?.optInt("online"), "Online", Modifier.weight(1f), live = true)
+                        Tile(now?.optInt("total_users") ?: s?.optInt("users"), "Members", Modifier.weight(1f))
+                        Tile(s?.optInt("new_today"), "New today", Modifier.weight(1f))
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Tile(s?.optInt("shorts") ?: 0, "Shorts", Modifier.weight(1f))
-                        Tile(s?.optInt("messages") ?: 0, "Messages", Modifier.weight(1f))
-                        Tile(s?.optInt("channels") ?: 0, "Channels", Modifier.weight(1f))
+                        Tile(s?.optInt("shorts"), "Shorts", Modifier.weight(1f))
+                        Tile(s?.optInt("messages"), "Messages", Modifier.weight(1f))
+                        Tile(s?.optInt("channels"), "Channels", Modifier.weight(1f))
                     }
                 }
             }
@@ -159,8 +159,8 @@ class AdminAnalyticsPage : PageScreen() {
             SettingsCard("The app") {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Tile(now?.optInt("app_users") ?: 0, "Have the app", Modifier.weight(1f))
-                        Tile(now?.optInt("app_active_7d") ?: 0, "Active (7 days)", Modifier.weight(1f))
+                        Tile(now?.optInt("app_users"), "Have the app", Modifier.weight(1f))
+                        Tile(now?.optInt("app_active_7d"), "Active (7 days)", Modifier.weight(1f))
                     }
                     Text("How many people have the native app and use it. Counts begin once the server update is live.",
                         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
