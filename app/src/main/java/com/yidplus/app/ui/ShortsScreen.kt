@@ -120,6 +120,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import com.yidplus.app.R
+import com.yidplus.app.data.Ad
+import com.yidplus.app.data.Ads
 import com.yidplus.app.data.Api
 import com.yidplus.app.data.Comment
 import com.yidplus.app.data.Disk
@@ -141,11 +143,17 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
 
-enum class ShortsTab(val label: String) { ForYou("For You"), Following("Following"), Uploads("Uploads"), Saved("Saved") }
+enum class ShortsTab(val label: String) { All("All"), ForYou("For You"), Following("Following"), Saved("Saved") }
+
+/** One pager page: a normal video, or a Sponsored slide inserted after the video it follows. */
+private sealed class FeedPage {
+    data class ClipPage(val clip: Clip) : FeedPage()
+    data class AdPage(val ad: Ad, val afterKey: String, val insertionId: String) : FeedPage()
+}
 
 /** The feeds live as long as the app, so going back to Shorts is instant and keeps your place. */
 object Feeds {
-    var tab by mutableStateOf(ShortsTab.ForYou)
+    var tab by mutableStateOf(ShortsTab.All)
     var feedOff by mutableStateOf(false)
     /** People whose own video list was fetched for the Following tab this session (so a person with no videos is not asked again and again). */
     val followFetched = HashSet<String>()
@@ -283,7 +291,8 @@ class ShortFeed(private val src: Boolean) {
                 if (cursor == null && stage >= 2) end = true
             }
             error = null; offline = false
-        } catch (e: Exception) { error = Api.friendly(e); offline = Api.isOffline(e) } finally { loading = false }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: Exception) { error = Api.friendly(e); offline = Api.isOffline(e) } finally { loading = false }
     }
 
     private suspend fun counts(page: List<Clip>): List<Clip> {
@@ -297,7 +306,8 @@ class ShortFeed(private val src: Boolean) {
                 chunk.forEach { s -> out.add(s.copy(likes = likes.optInt(s.key), comments = cm.optInt(s.key), liked = s.key in mine || (Session.me == null && s.key in localLikes))) }
             }
             out
-        } catch (e: Exception) { page }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: Exception) { page }
     }
 
     fun update(s: Clip) { val i = items.indexOfFirst { it.key == s.key }; if (i >= 0) items[i] = s }
@@ -314,9 +324,9 @@ fun ShortsScreen() {
     val c = ctx()
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { Feeds.loadPrefs(c) }
-    LaunchedEffect(Feeds.feedOff) { if (Feeds.feedOff && (Feeds.tab == ShortsTab.ForYou || Feeds.tab == ShortsTab.Following)) Feeds.tab = ShortsTab.Uploads }
+    LaunchedEffect(Feeds.feedOff) { if (Feeds.feedOff && (Feeds.tab == ShortsTab.ForYou || Feeds.tab == ShortsTab.Following)) Feeds.tab = ShortsTab.All }
     val tab = Feeds.tab
-    val feed = if (tab == ShortsTab.Uploads) Feeds.uploads else Feeds.forYou
+    val feed = Feeds.forYou
     val base: List<Clip> = when (tab) {
         ShortsTab.Following -> { // newest first; the same video file or size is shown once, and reposts the player's poster check found are left out (like For You)
             val seenU = HashSet<String>()
@@ -324,14 +334,33 @@ fun ShortsScreen() {
                 .filter { seenU.add(it.video) }
         }
         ShortsTab.Saved -> Feeds.saved
+        // All: every video (members' uploads + outside videos), newest first, each once, looping.
+        ShortsTab.All -> (Feeds.uploads.items + if (Feeds.feedOff) emptyList() else Feeds.forYou.items)
+            .distinctBy { it.key }.distinctBy { it.video }.sortedByDescending { it.at ?: "" }
         else -> feed.items
     }
     val who = Feeds.who
     val topic = SoShortTopics.topic
-    val items: List<Clip> = if (who == null && (topic == "All" || tab != ShortsTab.ForYou)) base
-        else base.filter { (who == null || it.creatorId == who) && (tab != ShortsTab.ForYou || SoShortTopics.matches(it)) }
+    val items: List<Clip> = if (who == null && (topic == "All" || (tab != ShortsTab.ForYou && tab != ShortsTab.All))) base
+        else base.filter { (who == null || it.creatorId == who) && ((tab != ShortsTab.ForYou && tab != ShortsTab.All) || SoShortTopics.matches(it)) }
+    // Sponsored slides (never in Chats; here only in the main All / For You feed, not in
+    // Following, Saved or a creator's own list). Ads.onNormalWatched/onAdWatched persist the
+    // pacing: 1 after every 12 normal, none in the first 8, min 4 minutes, max 8%, max 3/day
+    // per ad, never 2 in a row.
+    val adsEnabled = (tab == ShortsTab.ForYou || tab == ShortsTab.All) && who == null
+    val insertedAds = remember { mutableStateListOf<FeedPage.AdPage>() }
+    val watchedAds = remember { mutableStateListOf<String>() }
+    var adFetchInFlight by remember { mutableStateOf(false) }
+    // distinctBy key: the pager keys pages by clip key, and a duplicate key crashes it.
+    val pages: List<FeedPage> = if (!adsEnabled || insertedAds.isEmpty()) items.distinctBy { it.key }.map { FeedPage.ClipPage(it) }
+        else buildList {
+            for (clip in items.distinctBy { it.key }) {
+                add(FeedPage.ClipPage(clip))
+                insertedAds.filter { it.afterKey == clip.key }.forEach { add(it) }
+            }
+        }
     val smallScreen = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 560
-    LaunchedEffect(tab, Net.online) { if (feed.items.isEmpty() || feed.offline) feed.loadMore() }
+    LaunchedEffect(tab, Net.online) { if (tab == ShortsTab.All && Feeds.uploads.items.isEmpty()) Feeds.uploads.loadMore(); if (feed.items.isEmpty() || feed.offline) feed.loadMore() }
     // Following: load the videos of EVERY person you follow (not only those in the newest feed, and no ceiling on how many you follow).
     // Four creators at a time, the list fills as each one arrives, a person already fetched (even with no videos) is not asked again, and a failure is shown.
     var followRetry by remember { mutableIntStateOf(0) }
@@ -368,7 +397,7 @@ fun ShortsScreen() {
         }
     }
 
-    val player = remember { Media.player(c).apply { repeatMode = Player.REPEAT_MODE_ONE; volume = if (Prefs.muted) 0f else 1f } }
+    val player = remember { Media.player(c, shorts = true).apply { repeatMode = Player.REPEAT_MODE_ONE; volume = if (Prefs.muted) 0f else 1f } }
     var paused by remember { mutableStateOf(false) }
     var speed by remember { mutableFloatStateOf(1f) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -381,8 +410,6 @@ fun ShortsScreen() {
         onDispose { lifecycle.removeObserver(obs); player.release() }
     }
     LaunchedEffect(Prefs.muted) { player.volume = if (Prefs.muted) 0f else 1f }
-    // Auto-advance on: a finished video glides to the next one (REPEAT_OFF lets STATE_ENDED fire). Off: the video loops.
-    LaunchedEffect(Prefs.autoAdvance) { player.repeatMode = if (Prefs.autoAdvance) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE }
     // Speed report: time from a swipe / key settling on a video to its first picture on screen.
     val swipeAt = remember { longArrayOf(0L) }
     // Buffering state drives the loading spinner: a settled page must never sit black and silent with no sign of life.
@@ -397,11 +424,12 @@ fun ShortsScreen() {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 buffering = playbackState == Player.STATE_BUFFERING || playbackState == Player.STATE_IDLE
             }
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) { buffering = false }
         }
         player.addListener(l); onDispose { player.removeListener(l) }
     }
 
-    val pager = rememberPagerState(pageCount = { items.size })
+    val pager = rememberPagerState(pageCount = { pages.size })
     var commentsFor by remember { mutableStateOf<Clip?>(null) }
     var likersFor by remember { mutableStateOf<Clip?>(null) }
     val focus = remember { FocusRequester() }
@@ -409,18 +437,36 @@ fun ShortsScreen() {
 
     // Play the video on screen; warm up the next two.
     val itemsNow = rememberUpdatedState(items)
-    // When a video finishes (only fires while auto-advance is on), glide to the next; at the end of the catalog, wrap to the first video.
+    val pagesNow = rememberUpdatedState(pages)
+    // When a video finishes (only fires while auto-advance is on), glide to the next; at the end of the catalog, wrap to the first video (a single video replays).
     DisposableEffect(player, pager) {
         val l = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_ENDED) {
-                    val cur = pager.currentPage
-                    if (cur < itemsNow.value.size - 1) scope.launch { pager.animateScrollToPage(cur + 1) }
-                    else if (itemsNow.value.size > 1) scope.launch { pager.animateScrollToPage(0) } else scope.launch { player.seekTo(0); player.play() }
+                    val cur = pager.currentPage; val n = pagesNow.value.size
+                    when {
+                        n <= 1 -> scope.launch { player.seekTo(0); player.play() }
+                        cur < n - 1 -> scope.launch { pager.animateScrollToPage((cur + 1).coerceAtMost(pagesNow.value.size - 1)) }
+                        // Shorts never ends: at the oldest video it loops back to the start.
+                        else -> scope.launch { pager.animateScrollToPage(0) }
+                    }
                 }
+            }
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                // A broken sponsored slide is skipped to the next normal video, never a dead end.
+                // A broken normal video stays put (the user swipes, not the machine).
+                val cur = pager.currentPage
+                if (pagesNow.value.getOrNull(cur) is FeedPage.AdPage && cur < pagesNow.value.size - 1)
+                    scope.launch { pager.animateScrollToPage((cur + 1).coerceAtMost(pagesNow.value.size - 1)) }
             }
         }
         player.addListener(l); onDispose { player.removeListener(l) }
+    }
+    // Auto-advance on: a finished video glides to the next one (REPEAT_OFF lets STATE_ENDED fire).
+    // Off: a normal video loops — but a sponsored slide never loops; it ends and moves on.
+    LaunchedEffect(Prefs.autoAdvance) {
+        val onAd = pagesNow.value.getOrNull(pager.settledPage) is FeedPage.AdPage
+        player.repeatMode = if (Prefs.autoAdvance || onAd) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE
     }
     // A new tab/filter/creator entry starts on its first video.
     // The pager keys pages by clip key, so when a list grows ahead of the shown clip (Following fills per creator) the pager follows that clip.
@@ -431,48 +477,97 @@ fun ShortsScreen() {
         if (Feeds.startKey != null) { entryPending = false; return@LaunchedEffect }
         entryStamp = com.yidplus.app.ui.CsIntent.stamp
         entryPending = true
-        if (pager.pageCount > 0) { pager.scrollToPage(0); android.util.Log.i("YidPager", "entry reset to 0 (tab=$tab, items=${itemsNow.value.size})") }
+        if (pager.pageCount > 0) { try { pager.scrollToPage(0) } catch (_: IllegalArgumentException) { /* list shrank under us */ }
+            android.util.Log.i("YidPager", "entry reset to 0 (tab=$tab, items=${itemsNow.value.size})") }
     }
     LaunchedEffect(Unit) {
-        snapshotFlow { pager.currentPage to itemsNow.value.size }.collect { (p, n) ->
+        snapshotFlow { pager.currentPage to pagesNow.value.size }.collect { (p, n) ->
             if (!entryPending || Feeds.startKey != null || n == 0) return@collect
             if (com.yidplus.app.ui.CsIntent.stamp != entryStamp) { entryPending = false; android.util.Log.i("YidPager", "entry ended by input"); return@collect }
-            if (p != 0) { android.util.Log.i("YidPager", "entry reset from page $p (items=$n, tab=$tab)"); pager.scrollToPage(0) }
+            if (p != 0) { android.util.Log.i("YidPager", "entry reset from page $p (items=$n, tab=$tab)")
+                try { pager.scrollToPage(0) } catch (_: IllegalArgumentException) { } }
         }
     }
     LaunchedEffect(topic, items.size) { if (tab == ShortsTab.ForYou && topic != "All" && items.size < 4 && !feed.loading) feed.loadMore() }
     LaunchedEffect(Feeds.startKey, items.size) {
         val k = Feeds.startKey ?: return@LaunchedEffect
-        val i = items.indexOfFirst { it.key == k }
-        if (i >= 0) { pager.scrollToPage(i); Feeds.startKey = null }
+        val i = pages.indexOfFirst { it is FeedPage.ClipPage && it.clip.key == k }
+        if (i >= 0) { try { pager.scrollToPage(i.coerceAtMost((pages.size - 1).coerceAtLeast(0))) } catch (_: IllegalArgumentException) { }
+            Feeds.startKey = null }
     }
-    LaunchedEffect(pager, tab) {
-        snapshotFlow { pager.settledPage to itemsNow.value.getOrNull(pager.settledPage)?.key }.collect { (page, _) ->
+    // Each normal video counts once per Shorts visit: swiping A-B-A-B must not inflate the
+    // ad pacing count (the old last-key-only check counted every return visit).
+    val countedKeys = remember { HashSet<String>() }
+    LaunchedEffect(pager, tab, who) {
+        snapshotFlow { pager.settledPage to pagesNow.value.getOrNull(pager.settledPage).let {
+            when (it) { is FeedPage.ClipPage -> "c:" + it.clip.key; is FeedPage.AdPage -> "a:" + it.insertionId; null -> null } }
+        }.collect { (page, _) ->
+            // Pause is per video: a manual pause holds only the video it was pressed on;
+            // swiping to the next video always autoplays it.
+            paused = false
+            val pages = pagesNow.value
             val items = itemsNow.value
-            val s = items.getOrNull(page) ?: return@collect
-            swipeAt[0] = android.os.SystemClock.elapsedRealtime()
-            player.setMediaItem(MediaItem.fromUri(s.video)); player.prepare(); player.playWhenReady = !paused
-            player.setPlaybackParameters(PlaybackParameters(speed))
-            if ((tab == ShortsTab.ForYou || tab == ShortsTab.Uploads) && feed.items === items) feed.vet(c, page, 4)
-            if (tab == ShortsTab.Following) for (j in page until minOf(items.size, page + 4)) {
-                val cl = items[j]
-                if (Feeds.followVetted.add(cl.key)) {
-                    val h = cl.poster?.let { posterPrint(c, it) }
-                    if (h != null) {
-                        val dup = Feeds.followPrints.any { (pp, dd) -> java.lang.Long.bitCount(pp xor h) <= 6 && kotlin.math.abs(dd - cl.duration) <= 1 }
-                        Feeds.followPrints.add(h to cl.duration)
+            when (val pg = pages.getOrNull(page)) {
+                null -> return@collect
+                is FeedPage.AdPage -> {
+                    swipeAt[0] = android.os.SystemClock.elapsedRealtime()
+                    player.repeatMode = Player.REPEAT_MODE_OFF // a sponsored slide never loops
+                    if (pg.ad.isVideo && pg.ad.media != null) {
+                        player.setMediaItem(MediaItem.fromUri(pg.ad.media)); player.prepare(); player.playWhenReady = !paused
+                    } else { player.stop(); player.clearMediaItems() } // no previous clip audio under an image ad / on resume
+                    if (pg.insertionId !in watchedAds) { watchedAds.add(pg.insertionId); Ads.onAdWatched(pg.ad.id) }
+                    Perf.shown("ShortsAd")
+                }
+                is FeedPage.ClipPage -> {
+                    val s = pg.clip
+                    val clipIndex = items.indexOfFirst { it.key == s.key }.coerceAtLeast(0)
+                    player.repeatMode = if (Prefs.autoAdvance) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE
+                    swipeAt[0] = android.os.SystemClock.elapsedRealtime()
+                    player.setMediaItem(MediaItem.fromUri(s.video)); player.prepare(); player.playWhenReady = !paused
+                    player.setPlaybackParameters(PlaybackParameters(speed))
+                    if ((tab == ShortsTab.ForYou || tab == ShortsTab.All) && !Feeds.feedOff) feed.vet(c, clipIndex, 4)
+                    if (tab == ShortsTab.Following) for (j in clipIndex until minOf(items.size, clipIndex + 4)) {
+                        val cl = items[j]
+                        if (Feeds.followVetted.add(cl.key)) {
+                            val h = cl.poster?.let { posterPrint(c, it) }
+                            if (h != null) {
+                                val dup = Feeds.followPrints.any { (pp, dd) -> java.lang.Long.bitCount(pp xor h) <= 6 && kotlin.math.abs(dd - cl.duration) <= 1 }
+                                Feeds.followPrints.add(h to cl.duration)
+                            }
+                        }
+                    }
+                    Media.prefetch(c, pages.drop(page + 1).filterIsInstance<FeedPage.ClipPage>().take(2).map { it.clip.video })
+                    if (tab == ShortsTab.ForYou || tab == ShortsTab.All) { if (clipIndex >= items.size - 4) feed.loadMore() }
+                    Perf.shown("Shorts")
+                    Feeds.markSeen(s.video)
+                    // Ads pacing: count each normal video once (not on swipe back-and-forth), then
+                    // if an ad is due, fetch one and insert it right after this video. One pending
+                    // (unwatched) ad at a time; a failed/empty fetch simply means no ad.
+                    if (adsEnabled && countedKeys.add(s.key)) {
+                        if (countedKeys.size > 1000) countedKeys.clear()
+                        Ads.onNormalWatched()
+                        // An ad whose clip left the list (hidden / filtered / removed) must not
+                        // block every future ad as forever-"pending".
+                        val liveKeys = items.mapTo(HashSet()) { it.key }
+                        val pending = insertedAds.any { it.insertionId !in watchedAds && it.afterKey in liveKeys }
+                        if (!pending && !adFetchInFlight && Ads.canShowShortsAd()) {
+                            adFetchInFlight = true
+                            launch {
+                                try {
+                                    Ads.nextShortsAd()?.let { ad ->
+                                        if (insertedAds.none { it.afterKey == s.key })
+                                            insertedAds.add(FeedPage.AdPage(ad, s.key, ad.id + ":" + System.currentTimeMillis()))
+                                    }
+                                } finally { adFetchInFlight = false }
+                            }
+                        }
+                    }
+                    // Like the site (shorts.js): a member's upload you watch counts a view and goes into your History.
+                    if (!s.fromSrc && Session.me != null) launch {
+                        runCatching { Api.put("/api/shorts", JSONObject().put("id", s.key).put("view", true)) }
+                        runCatching { Api.post("/api/history", JSONObject().put("item_type", "short").put("item_id", s.key)) }
                     }
                 }
-            }
-            val itemsV = itemsNow.value
-            Media.prefetch(c, itemsV.drop(page + 1).take(2).map { it.video })
-            if (tab == ShortsTab.ForYou || tab == ShortsTab.Uploads) { if (page >= items.size - 4) feed.loadMore() }
-            Perf.shown("Shorts")
-            Feeds.markSeen(s.video)
-            // Like the site (shorts.js): a member's upload you watch counts a view and goes into your History.
-            if (!s.fromSrc && Session.me != null) launch {
-                runCatching { Api.put("/api/shorts", JSONObject().put("id", s.key).put("view", true)) }
-                runCatching { Api.post("/api/history", JSONObject().put("item_type", "short").put("item_id", s.key)) }
             }
         }
     }
@@ -488,7 +583,7 @@ fun ShortsScreen() {
                     if (Session.me == null) Feeds.forYou.saveLocalLike(s.key, on)
                     else Api.post("/api/feed-react", JSONObject().put("vid", s.key).put("like", on))
                 } else {
-                    if (Session.me == null) { toast(c, "Sign in to like Uploads"); Feeds.uploads.update(s); return@launch }
+                    if (Session.me == null) { toast(c, "Sign in to like videos"); Feeds.uploads.update(s); return@launch }
                     Api.put("/api/shorts", JSONObject().put("id", s.key).put("like", on))
                 }
             } catch (e: Exception) { toast(c, Api.friendly(e)) }
@@ -507,7 +602,14 @@ fun ShortsScreen() {
         }
     }
     fun togglePause() { paused = !paused; player.playWhenReady = !paused }
-    fun go(d: Int) { val t = (pager.currentPage + d).coerceIn(0, maxOf(0, items.size - 1)); scope.launch { pager.animateScrollToPage(t) } }
+    fun go(d: Int) {
+        val n = pages.size; if (n == 0) return
+        // Forward past the oldest loops to the start (Shorts never ends); also lets a
+        // last-page image ad glide on instead of sitting there after its timer.
+        val t = if (d > 0 && pager.currentPage >= n - 1 && n > 1) 0
+            else (pager.currentPage + d).coerceIn(0, n - 1)
+        scope.launch { pager.animateScrollToPage(t.coerceAtMost((pagesNow.value.size - 1).coerceAtLeast(0))) }
+    }
     val tabs = ShortsTab.values().filter { !(Feeds.feedOff && (it == ShortsTab.ForYou || it == ShortsTab.Following)) }
 
     // The keypad mode can switch on after this screen opened (touch first, then the first D-pad press): show the hint then too, once.
@@ -523,7 +625,7 @@ fun ShortsScreen() {
     }.onKeyEvent { e ->
         if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
         if (showHint) { showHint = false; Prefs.hintSeen() }
-        val cur = items.getOrNull(pager.currentPage)
+        val cur = (pages.getOrNull(pager.currentPage) as? FeedPage.ClipPage)?.clip
         when (e.key) {
             Key.DirectionUp -> { go(-1); true }
             Key.DirectionDown -> { go(1); true }
@@ -558,11 +660,21 @@ fun ShortsScreen() {
                 else if (tab == ShortsTab.Following) SoPill("Find people to follow", true, { Nav.open(SoFollowPeoplePage()) }, Modifier.padding(top = 16.dp).firstFocus(), icon = Sym.PersonAdd)
             }
             // A quick short flick moves to the next Short (like TikTok / WhatsApp), and it settles without a bounce.
-            else -> VerticalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { items.getOrNull(it)?.key ?: it },
+            else -> VerticalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1,
+                key = { pages.getOrNull(it).let { pg -> when (pg) { is FeedPage.ClipPage -> pg.clip.key; is FeedPage.AdPage -> "ad:" + pg.insertionId; null -> it } } },
                 flingBehavior = PagerDefaults.flingBehavior(state = pager, snapPositionalThreshold = 0.2f,
                     snapAnimationSpec = androidx.compose.animation.core.spring(dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
                         stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow))) { page ->
-                val s = items[page]
+                // The list can shrink under the pager (hide / not-interested / tab change):
+                // an out-of-range page is blank for a frame, never a crash.
+                val pg = pages.getOrNull(page) ?: return@VerticalPager
+                if (pg is FeedPage.AdPage) {
+                    ShortsAdPage(pg.ad, pg.insertionId, current = page == pager.settledPage, paused = paused,
+                        player = player, onTap = { togglePause() },
+                        onEnded = { if (Prefs.autoAdvance) go(1) })
+                    return@VerticalPager
+                }
+                val s = (pg as FeedPage.ClipPage).clip
                 ShortPage(s, current = page == pager.settledPage, player = player, paused = paused, buffering = buffering,
                     onTap = { togglePause() }, onLike = { like(s) }, onComments = { commentsFor = s }, onSave = { toggleSave(s) }, onLikers = { likersFor = s },
                     speed = speed, onSpeed = { speed = it; player.setPlaybackParameters(PlaybackParameters(it)) },
@@ -720,7 +832,8 @@ private fun ScrubBar(player: Player, modifier: Modifier) {
 }
 
 /** 64-bit difference hash of a poster (from the image cache the feed already uses). */
-suspend fun posterPrint(ctx: android.content.Context, url: String): Long? = withContext(Dispatchers.IO) { if (!Prefs.autoDownload(Prefs.DlMedia.Photo)) return@withContext null
+/** Shorts posters are not gated by the chat-media auto-download rules (Shorts is a feed opened on purpose). */
+suspend fun posterPrint(ctx: android.content.Context, url: String): Long? = withContext(Dispatchers.IO) {
     runCatching {
         val r = coil.Coil.imageLoader(ctx).execute(coil.request.ImageRequest.Builder(ctx).data(url).size(72, 64).allowHardware(false).build())
         val bmp = (r.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return@runCatching null

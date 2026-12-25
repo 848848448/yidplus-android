@@ -29,7 +29,9 @@ fun soVideoChannels(j: JSONObject): List<SoVideoCh> {
         val o = cr.optJSONObject(k) ?: return@mapNotNull null
         val n = o.optString("n", "")
         if (n.isBlank()) null else SoVideoCh(k, n, o.optString("a", "").ifBlank { null }, o.optInt("v") == 1 || o.optBoolean("v"))
-    }.toList()
+    }.distinctBy { it.key.trim().lowercase() }
+        // Same creator sent under two keys (same name + same photo) is one channel, not two.
+        .distinctBy { it.name.trim().lowercase() + "|" + (it.avatar ?: "") }.toList()
 }
 
 /** Newest upload per creator from the recent feed (/api/src-shorts?n=60), used to order the list like the site does. */

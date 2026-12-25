@@ -37,9 +37,9 @@ abstract class PageScreen : Screen() {
 
 /** The app's own navigation: 5 tabs, each with its own stack; Back goes back inside the app. */
 object Nav {
-    var tab by mutableStateOf(runCatching { Tab.valueOf(com.yidplus.app.data.Prefs.lastTab) }.getOrNull()?.takeIf { com.yidplus.app.data.SiteConfig.visible(it) }
-        ?: com.yidplus.app.data.SiteConfig.tabs.firstOrNull() ?: Tab.Chats)
-    val start: Tab get() = com.yidplus.app.data.SiteConfig.tabs.firstOrNull() ?: Tab.Chats
+    // Always opens straight into Chats (never the last tab, never Settings, no Home screen).
+    var tab by mutableStateOf(Tab.Chats)
+    val start: Tab get() = Tab.Chats
     val stack = mutableStateListOf<Screen>()
     /** On tablets the opened channel / chat shows beside its list instead of over it. */
     var homeDetail by mutableStateOf<Screen.Channel?>(null)
@@ -63,6 +63,9 @@ object Nav {
         go(Tab.Shorts)
         if (t != Tab.Shorts) { shortsTab = t; shortsStack = st }
     }
+
+    /** Drop the tablet side-pane chat/channel (account switch / sign-out must not leave the previous account's pane open). */
+    fun clearDetails() { homeDetail = null; chatDetail = null }
 
     fun go(t: Tab) {
         shortsTab = null

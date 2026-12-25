@@ -114,12 +114,19 @@ fun SoSiteChannelsList(query: String, sort: Int, header: (@Composable () -> Unit
     val c = ctx()
     val pins = remember(ClLocal.chPinVersion, Session.me?.id) { ClLocal.chPins(c) }
     val q = query.trim()
-    val shown = if (q.length >= 2) (found + all.orEmpty().filter { it.name.contains(q, true) || it.bio.contains(q, true) }).distinctBy { it.ownerId }
-        else when (sort) { 1 -> all.orEmpty().sortedByDescending { parseTime(it.lastPostAt) ?: 0L }; 2 -> all.orEmpty().filter { it.verified }; 3 -> all.orEmpty().sortedBy { it.name.lowercase() }; else -> all.orEmpty() }.sortedWith(compareByDescending<SoSiteChannel> { "ch:" + it.ownerId in pins })
+    val shown = (if (q.length >= 2) (found + all.orEmpty().filter { it.name.contains(q, true) || it.bio.contains(q, true) })
+        else when (sort) { 1 -> all.orEmpty().sortedByDescending { parseTime(it.lastPostAt) ?: 0L }; 2 -> all.orEmpty().filter { it.verified }; 3 -> all.orEmpty().sortedBy { it.name.lowercase() }; else -> all.orEmpty() }
+            .sortedWith(compareByDescending<SoSiteChannel> { "ch:" + it.ownerId in pins }))
+        .distinctBy { it.ownerId } // duplicate owner ids crash the keyed LazyColumn
     when {
         all == null && res.error != null -> Problem(res.error!!, res.offline, { scope.launch { res.load(true) } })
         all == null -> SoSkeleton()
-        shown.isEmpty() -> SoEmpty(Sym.Search, if (q.isNotEmpty()) "No channels for \u201c$q\u201d" else "No channels yet")
+        shown.isEmpty() -> Column(Modifier.fillMaxSize()) {
+            // Header (Sponsored Channel + Channel Banner + video strip) still shows when the
+            // list itself is empty; ads must not vanish just because there are no channels yet.
+            if (header != null && q.length < 2) header()
+            SoEmpty(Sym.Search, if (q.isNotEmpty()) "No channels for \u201c$q\u201d" else "No channels yet")
+        }
         else -> {
           val st = rememberLazyListState()
           val vres = remember(Session.me?.id) { Store.res("/api/src-shorts?creators", ::soVideoChannels) }

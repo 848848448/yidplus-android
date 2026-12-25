@@ -255,48 +255,139 @@ class SettingsCalls : PageScreen() {
     }
 }
 
-/** Storage and data (WhatsApp "Storage and data"): how much space the downloaded photos, videos and GIFs take on this phone, and a one-tap "Clear media cache" that frees it (media re-downloads when you open a chat again). Everything is on-device; nothing is deleted on the server. */
+/**
+ * Storage and data, like WhatsApp: total media kept on this phone with a segmented bar
+ * (photos / videos / audio / other), Review and delete for files over 5 MB, chats using the
+ * most space (attributed media), the keep limit, Clear, and media auto-download per network.
+ * Counted = chat/channel/status media kept persistently (filesDir/media) + legacy cache copies.
+ * The separate Shorts cache is NOT counted, NOT cleared and NOT pruned here.
+ */
 class SettingsStorage : PageScreen() {
     override val perfName = "Storage"
     override fun equals(other: Any?) = other is SettingsStorage
     override fun hashCode() = 322
     @Composable override fun Content() {
         val c = ctx(); val scope = rememberCoroutineScope()
-        var bytes by remember { mutableStateOf<Long?>(null) }
+        var report by remember { mutableStateOf<com.yidplus.app.data.AppStorage.Report?>(null) }
         var clearing by remember { mutableStateOf(false) }
         var confirm by remember { mutableStateOf(false) }
-        suspend fun measure() { bytes = withContext(Dispatchers.IO) { runCatching { dirSize(c.cacheDir) }.getOrDefault(0L) } }
+        var pickLimit by remember { mutableStateOf(false) }
+        suspend fun measure() { report = withContext(Dispatchers.IO) { runCatching { com.yidplus.app.data.AppStorage.measure(c) }.getOrNull() } }
         LaunchedEffect(Unit) { measure() }
+        val r = report
         SettingsPage("Storage and data") {
-            SettingsCard("Media cache") {
-                SettingRow(Sym.Photo, "Downloaded media", "Photos, videos, GIFs and stickers kept on this phone so they open instantly",
-                    value = if (bytes == null) "…" else humanBytes(bytes!!)) {}
+            SettingsCard("Storage") {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
+                    Text(if (r == null) "…" else humanBytes(r.total), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    Text("Media kept on this phone for chats, channels and status" +
+                        (if (r != null && r.freeBytes > 0) " · " + humanBytes(r.freeBytes) + " free on the phone" else ""),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
+                    // Segmented bar, WhatsApp-style.
+                    val total = (r?.total ?: 0L).coerceAtLeast(1L)
+                    Row(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)) {
+                        val parts = listOf(
+                            (r?.photos ?: 0L) to Color(0xFF25D366), (r?.videos ?: 0L) to Color(0xFF008069),
+                            (r?.audio ?: 0L) to Color(0xFFFFC107), (r?.other ?: 0L) to Color(0xFF8696A0))
+                        for ((bytes, color) in parts) if (bytes > 0)
+                            Box(Modifier.weight(bytes.toFloat() / total).fillMaxHeight().background(color))
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    StorageLegend(Color(0xFF25D366), "Photos", r?.photos)
+                    StorageLegend(Color(0xFF008069), "Videos", r?.videos)
+                    StorageLegend(Color(0xFFFFC107), "Audio", r?.audio)
+                    StorageLegend(Color(0xFF8696A0), "Other", r?.other)
+                }
                 RowDivider(64.dp)
-                SettingRow(Sym.DeleteSweep, if (clearing) "Clearing…" else "Clear media cache",
-                    "Frees space now; media downloads again the next time you open a chat",
+                SettingRow(Sym.Storage, "Keep media up to",
+                    if (Prefs.keepLimitBytes <= 0) "No limit — media stays until you clear it"
+                    else "Oldest media is removed first when it passes the limit",
+                    value = if (Prefs.keepLimitBytes <= 0) "No limit" else humanBytes(Prefs.keepLimitBytes)) { pickLimit = true }
+                RowDivider(64.dp)
+                SettingRow(Sym.DeleteSweep, if (clearing) "Clearing…" else "Clear media",
+                    "Frees space now; media downloads again when you open a chat. Shorts is not touched.",
                     danger = !clearing) { if (!clearing) confirm = true }
+            }
+            if (r != null && r.large.isNotEmpty()) SettingsCard("Review and delete") {
+                Text("Files larger than 5 MB, biggest first", Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                r.large.take(50).forEach { e ->
+                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Sym.Description, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
+                        Column(Modifier.weight(1f).padding(start = 16.dp, end = 8.dp)) {
+                            Text(e.file.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(humanBytes(e.bytes) + " · " + java.text.SimpleDateFormat("MMM d, yyyy", java.util.Locale.US).format(java.util.Date(e.modified)),
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        IconBtn(Sym.DeleteOutline, "Delete this file", {
+                            scope.launch {
+                                val ok = withContext(Dispatchers.IO) { com.yidplus.app.data.AppStorage.deleteFile(c, e.file) }
+                                measure(); toast(c, if (ok) "Deleted" else "Could not delete that file")
+                            }
+                        }, tint = Color(0xFFD32F2F))
+                    }
+                }
+                if (r.large.size > 50) SettingsHint("Showing the 50 biggest of ${r.large.size} large files.")
+            }
+            if (r != null && r.chats.isNotEmpty()) SettingsCard("Chats") {
+                r.chats.take(20).forEach { (name, bytes) ->
+                    SettingRow(Sym.Chat, name, null, value = humanBytes(bytes)) {}
+                }
             }
             DlSection()
         }
+        if (pickLimit) {
+            val options = listOf(0L to "No limit", 500L * 1024 * 1024 to "500 MB",
+                1024L * 1024 * 1024 to "1 GB", 2L * 1024 * 1024 * 1024 to "2 GB", 5L * 1024 * 1024 * 1024 to "5 GB")
+            AlertDialog(onDismissRequest = { pickLimit = false }, title = { Text("Keep media up to") },
+                text = { Column {
+                    Text("When chat, channel and status media on this phone passes the limit, the oldest files are removed first. Shorts is never counted or removed.",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(8.dp))
+                    options.forEach { (bytes, label) ->
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).tap(RoundedCornerShape(8.dp)) {
+                            Prefs.setKeepLimit(bytes); pickLimit = false
+                            scope.launch { withContext(Dispatchers.IO) { com.yidplus.app.data.AppStorage.prune(c) }; measure() }
+                        }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(if (Prefs.keepLimitBytes == bytes) Sym.RadioButtonChecked else Sym.RadioButtonUnchecked, null,
+                                tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                            Text(label, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                } },
+                confirmButton = { TextButton({ pickLimit = false }) { Text("Cancel") } })
+        }
         if (confirm) AlertDialog(onDismissRequest = { confirm = false },
-            title = { Text("Clear media cache?") },
-            text = { Text("The downloaded copies on this phone are removed. Nothing is deleted from your chats; media re-downloads when you open a chat again.") },
+            title = { Text("Clear media?") },
+            text = { Text("The downloaded copies on this phone are removed. Nothing is deleted from your chats; media re-downloads when you open a chat again. The Shorts cache is not touched.") },
             confirmButton = { TextButton({
                 confirm = false; clearing = true
                 scope.launch {
                     withContext(Dispatchers.IO) {
                         runCatching { c.imageLoader.diskCache?.clear() }
-                        runCatching { c.imageLoader.memoryCache?.clear() }
-                        runCatching { c.cacheDir.listFiles()?.forEach { it.deleteRecursively() } }
+                        com.yidplus.app.data.Media.clearPersistent()
+                        com.yidplus.app.data.AppStorage.clear(c)
                     }
-                    measure(); clearing = false; toast(c, "Media cache cleared")
+                    runCatching { c.imageLoader.memoryCache?.clear() }
+                    measure(); clearing = false; toast(c, "Media cleared")
                 }
             }) { Text("Clear", color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton({ confirm = false }) { Text("Cancel") } })
     }
 }
 
-private fun dirSize(f: File): Long = if (!f.exists()) 0L else if (f.isDirectory) (f.listFiles()?.sumOf { dirSize(it) } ?: 0L) else f.length()
+@Composable
+private fun StorageLegend(color: Color, label: String, bytes: Long?) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(10.dp).clip(CircleShape).background(color))
+        Text(label, Modifier.weight(1f).padding(start = 10.dp), style = MaterialTheme.typography.bodyMedium)
+        Text(if (bytes == null) "…" else humanBytes(bytes), style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
 private fun humanBytes(n: Long): String = when {
     n >= 1024L * 1024 * 1024 -> "%.1f GB".format(n / (1024.0 * 1024 * 1024))
     n >= 1024L * 1024 -> "%.0f MB".format(n / (1024.0 * 1024))
@@ -340,7 +431,7 @@ private fun DlSection() {
   DlCard(Prefs.DlMedia.Photo, Sym.Photo, "Photos")
   DlCard(Prefs.DlMedia.Video, Sym.Videocam, "Videos")
   DlCard(Prefs.DlMedia.Audio, Sym.Mic, "Audio")
-  SettingsHint("Photos, videos and voice notes download on their own only on the networks you allow here. Anything else still loads when you tap it. Files are never downloaded on their own — they open when you tap them.")
+  SettingsHint("Media auto-download: photos, videos and voice notes in chats download on their own only on the networks you allow here. Anything else still loads when you tap it. Files are never downloaded on their own — they open when you tap them. Shorts always loads when you open it; these rules do not apply to Shorts.")
 }
 
 @Composable

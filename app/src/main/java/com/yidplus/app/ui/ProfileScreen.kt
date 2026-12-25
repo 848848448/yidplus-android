@@ -7,6 +7,11 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -98,6 +103,7 @@ fun ProfileScreen() {
     val scope = rememberCoroutineScope()
     // Emulator QA (signed out): `--es qa_page demo:Privacy` shows the signed-in screens with a sample profile.
     LaunchedEffect(Unit) {
+        if (!BuildConfig.QA) return@LaunchedEffect // no 600 ms QA poll (or log spam) in the shipped app
         while (true) {
             val v = settingsQaExtra(c, "qa_page")
             if (v != null) {
@@ -154,11 +160,7 @@ fun ProfileScreen() {
                             SettingRow(Sym.History, "History", "What you watched and opened") { Nav.open(HistoryPage()) }
                         }
                     }
-                    ReadingCard()
-                    AppearanceCard()
-                    ColorThemeCard()
                     if (signedIn) {
-                        StatsCard()
                         SettingsCard("Account") {
                             SettingRow(Sym.Edit, "Profile", "Name, photo, cover, bio, location, links") { Nav.open(SettingsEditProfile()) }
                             RowDivider(64.dp)
@@ -174,16 +176,18 @@ fun ProfileScreen() {
                             RowDivider(64.dp)
                             SettingRow(Sym.Storage, "Storage and data", "Manage the media kept on this phone, free up space") { Nav.open(SettingsStorage()) }
                             RowDivider(64.dp)
-                            val devs = SettingsProfile.res.data?.optJSONArray("sessions")?.length() ?: 0
-                            SettingRow(Sym.Devices, "Devices", if (devs > 0) "$devs active · sign out other devices" else "Where you're signed in") { Nav.open(SettingsSecurity()) }
-                            RowDivider(64.dp)
                             SettingRow(Sym.Block, "Blocked users", null) { Nav.open(SettingsBlocked()) }
                             RowDivider(64.dp)
                             SettingRow(Sym.Notifications, "Activity", "Likes, comments, follows") { Nav.open(SoNotifsPage()) }
+                            RowDivider(64.dp)
+                            SettingRow(Sym.Campaign, "Advertise With Us", "Put your ad in Shorts and Channels") { Nav.open(Screen.Web(Api.BASE + "/advertise")) }
                         }
                         VerificationCard()
                         ShareProfileCard()
                     }
+                    AppearanceCard()
+                    ColorThemeCard()
+                    ReadingCard()
                     AppSettings()
                     if (signedIn && settingsIsAdmin) SettingsCard("Admin") {
                         SettingRow(Sym.AdminPanelSettings, "Admin panel", "Users, reports, channels, broadcasts, features, stats") { Nav.open(AdminPage()) }
@@ -192,11 +196,6 @@ fun ProfileScreen() {
                         SettingRow(Sym.DeleteForever, "Delete Account", "Removes your account and everything in it", danger = true) { deleting = 1 }
                         RowDivider(64.dp)
                         SettingRow(Sym.Logout, "Sign Out", Session.me?.email) { signingOut = true }
-                    }
-                    SettingsCard {
-                        SettingRow(Sym.PrivacyTip, "Privacy Policy", null) { Nav.open(Screen.Web(Api.BASE + "/privacy.html")) }
-                        RowDivider(64.dp)
-                        SettingRow(Sym.Description, "Terms of Service", null) { Nav.open(Screen.Web(Api.BASE + "/terms.html")) }
                     }
                     Text("YID PLUS ${BuildConfig.VERSION_NAME}", Modifier.fillMaxWidth().padding(vertical = 20.dp), textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -217,12 +216,14 @@ fun ProfileScreen() {
 }
 
 @Composable
-private fun LoginForm() {
+fun LoginForm(showHeader: Boolean = true) {
     val c = ctx()
     val scope = rememberCoroutineScope()
     var email by rememberSaveable { mutableStateOf("") }
-    var pw by rememberSaveable { mutableStateOf("") }
-    var code by rememberSaveable { mutableStateOf("") }
+    // Password / 2FA code are NOT rememberSaveable: saved state is written to a Bundle and
+    // can outlive the screen (rotation, process death) with the password inside it.
+    var pw by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
     var need2fa by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf<String?>(null) }
@@ -233,19 +234,33 @@ private fun LoginForm() {
         busy = true; err = null
         scope.launch {
             when (val r = Session.login(email, pw, if (need2fa) code else null)) {
-                Session.Login.Ok -> { toast(c, "Signed in"); NotifyWorker.schedule(c) }
+                Session.Login.Ok -> { toast(c, "Signed in"); NotifyWorker.schedule(c); Nav.stack.clear(); Nav.clearDetails(); Nav.go(Tab.Chats) }
                 Session.Login.Need2fa -> { need2fa = true; err = "Enter the 6-digit code from your authenticator app" }
                 is Session.Login.Fail -> err = r.msg
             }
             busy = false
         }
     }
+    fun google() {
+        if (busy) return
+        busy = true; err = null
+        scope.launch {
+            when (GoogleAuth.signIn(c)) {
+                GoogleAuth.Result.SignedIn -> { toast(c, "Signed in"); NotifyWorker.schedule(c); Nav.stack.clear(); Nav.clearDetails(); Nav.go(Tab.Chats) }
+                GoogleAuth.Result.Failed -> err = "Google sign-in couldn't finish. Please try again."
+                GoogleAuth.Result.Cancelled, GoogleAuth.Result.BrowserFallback -> Unit // picker closed, or browser flow took over (deep link finishes it)
+            }
+            busy = false
+        }
+    }
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Logo(Modifier.align(Alignment.CenterHorizontally))
-        Text("Sign in with your yidplus.com account", Modifier.align(Alignment.CenterHorizontally).padding(bottom = 6.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (showHeader) {
+            Logo(Modifier.align(Alignment.CenterHorizontally))
+            Text("Sign in with your yidplus.com account", Modifier.align(Alignment.CenterHorizontally).padding(bottom = 6.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         if (!form) {
             PrimaryButton("Sign in with email", { form = true }, Modifier.fillMaxWidth().firstFocus())
-            SecondaryButton("Sign in with Google", { GoogleAuth.start(c) }, Modifier.fillMaxWidth())
+            SecondaryButton("Sign in with Google", { google() }, Modifier.fillMaxWidth())
             if (com.yidplus.app.data.SiteConfig.registrationOpen) SecondaryButton("Create an account", { Nav.open(Screen.Web(Api.BASE + "/?signup=1")) }, Modifier.fillMaxWidth(), icon = Sym.PersonAdd)
             return@Column
         }
@@ -257,9 +272,62 @@ private fun LoginForm() {
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { go() }))
         if (err != null) Text(err!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         PrimaryButton(if (busy) "Signing in…" else "Sign in", { go() }, Modifier.fillMaxWidth(), enabled = !busy)
-        SecondaryButton("Sign in with Google", { GoogleAuth.start(c) }, Modifier.fillMaxWidth())
+        SecondaryButton("Sign in with Google", { google() }, Modifier.fillMaxWidth())
         Text("Forgot your password? Reset it on yidplus.com.", Modifier.tap { Nav.open(Screen.Web(Api.BASE + "/reset-password")) }.padding(6.dp),
             color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+/**
+ * First open / signed out: a beautiful full-screen Sign in / Sign up only, like WhatsApp.
+ * No bottom bar, no Settings, nowhere else to go until signed in (AppRoot shows only this,
+ * plus the sign-up / reset web pages opened from here). The app is sign-in only — no guest.
+ * A signed-in-but-degraded session (cookie present, site cannot confirm) never lands here.
+ */
+@Composable
+fun SignInWall() {
+    val c = ctx(); val scope = rememberCoroutineScope()
+    val saved = remember { com.yidplus.app.data.Accounts.list() }
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+        listOf(Color(0xFF008069), Color(0xFF075E54), MaterialTheme.colorScheme.background)))) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Spacer(Modifier.heightIn(min = 24.dp))
+            Surface(shape = CircleShape, color = Color.White, shadowElevation = 6.dp) {
+                Box(Modifier.size(92.dp), contentAlignment = Alignment.Center) { Logo() }
+            }
+            Text("Welcome to YID PLUS", Modifier.padding(top = 20.dp), color = Color.White,
+                fontSize = 26.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Text("Chats, Shorts and channels — sign in to continue",
+                Modifier.padding(top = 6.dp, bottom = 22.dp), color = Color.White.copy(alpha = .9f),
+                style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+            Surface(Modifier.widthIn(max = 480.dp).fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface, shadowElevation = 8.dp) {
+                LoginForm(showHeader = false)
+            }
+            if (saved.isNotEmpty()) {
+                Spacer(Modifier.heightIn(min = 14.dp))
+                saved.forEach { acct ->
+                    SecondaryButton("Continue as " + acct.nick, {
+                        scope.launch {
+                            if (Session.switchTo(acct.id)) { Nav.stack.clear(); Nav.clearDetails(); Nav.go(Tab.Chats) }
+                            else toast(c, "Sign in again to use this account")
+                        }
+                    }, Modifier.widthIn(max = 480.dp).fillMaxWidth())
+                    Spacer(Modifier.heightIn(min = 8.dp))
+                }
+            }
+            Spacer(Modifier.heightIn(min = 18.dp))
+            Row(horizontalArrangement = Arrangement.Center) {
+                Text("Privacy Policy", Modifier.tap { Nav.open(Screen.Web(Api.BASE + "/privacy.html")) }.padding(8.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                Text("·", Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Terms of Service", Modifier.tap { Nav.open(Screen.Web(Api.BASE + "/terms.html")) }.padding(8.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
+            Text("YID PLUS ${BuildConfig.VERSION_NAME}", Modifier.padding(top = 6.dp),
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
@@ -323,9 +391,7 @@ class SettingsAbout : PageScreen() {
                 Text("Version ${BuildConfig.VERSION_NAME} · native app", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             SettingsCard {
-                SettingRow(Sym.SystemUpdate, "Check for updates", UpdateUi.status, modifier = Modifier.firstFocus()) { UpdateUi.check(c, force = true, userAsked = true) }
-                RowDivider(64.dp)
-                SettingRow(Sym.PrivacyTip, "Privacy policy", null) { Nav.open(Screen.Web(Api.BASE + "/privacy.html")) }
+                SettingRow(Sym.PrivacyTip, "Privacy policy", null, modifier = Modifier.firstFocus()) { Nav.open(Screen.Web(Api.BASE + "/privacy.html")) }
                 RowDivider(64.dp)
                 SettingRow(Sym.Description, "Terms of use", null) { Nav.open(Screen.Web(Api.BASE + "/terms.html")) }
                 RowDivider(64.dp)

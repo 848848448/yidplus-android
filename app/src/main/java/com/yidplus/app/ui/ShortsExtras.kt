@@ -68,7 +68,7 @@ import kotlinx.coroutines.SupervisorJob
 private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
 /** The site's Shorts topics (value, chip label), same order as the website. */
-val SO_SHORT_TOPICS = listOf("All" to "For You", "News" to "News", "Humor & Entertainment" to "Humor", "Simcha & Events" to "Simcha", "Torah & Religion" to "Torah",
+val SO_SHORT_TOPICS = listOf("All" to "All", "News" to "News", "Humor & Entertainment" to "Humor", "Simcha & Events" to "Simcha", "Torah & Religion" to "Torah",
     "Community" to "Community", "Business & Deals" to "Business", "Food" to "Food", "Travel & Traffic" to "Travel", "Politics" to "Politics",
     "Chesed & Tzedakah" to "Chesed", "Health" to "Health", "Safety & Alerts" to "Alerts", "Real Estate" to "Real Estate", "Weather" to "Weather", "Technology" to "Tech")
 
@@ -85,14 +85,14 @@ object SoShortTopics {
     fun matches(s: Clip) = topic == "All" || !s.fromSrc || byKey[s.key]?.contains(topic) == true
 }
 
-/** Opens one of the site's own uploads (from search or a channel's Shorts) at the top of the Uploads tab. */
+/** Opens one of the site's own uploads (from search or a channel's Shorts) in the All tab. */
 fun soOpenUploadShort(id: String) {
     appScope.launch {
         try {
             val s = Api.get("/api/shorts?id=" + soEnc(id)).optJSONArray("shorts").objects().firstOrNull()?.let(Clip::upload)
             if (s == null) { toast(Api.app, "This video is no longer there"); return@launch }
             Feeds.uploads.items.removeAll { it.key == s.key }; Feeds.uploads.items.add(0, s)
-            Feeds.who = null; Feeds.startKey = s.key; Feeds.tab = ShortsTab.Uploads; Nav.go(Tab.Shorts)
+            Feeds.who = null; Feeds.startKey = s.key; Feeds.tab = ShortsTab.All; Nav.go(Tab.Shorts)
         } catch (e: Exception) { toast(Api.app, Api.friendly(e)) }
     }
 }
@@ -170,7 +170,7 @@ data class SoCreatorPage(val creatorId: String, val name: String, val avatar: St
                         Box(Modifier.aspectRatio(9f / 14f).tap(RoundedCornerShape(2.dp)) {
                             if (!fromSrc) { Feeds.uploads.items.removeAll { it.key == s.key }; Feeds.uploads.items.add(0, s) }
                             Feeds.who = creatorId; Feeds.whoName = name; Feeds.startKey = s.key
-                            Feeds.tab = if (fromSrc) ShortsTab.ForYou else ShortsTab.Uploads; Nav.goShortsFrom()
+                            Feeds.tab = if (fromSrc) ShortsTab.ForYou else ShortsTab.All; Nav.goShortsFrom()
                         }) {
                             SoVideoPoster(s.poster, "", s.duration, Modifier.fillMaxSize(), fit = ContentScale.Crop)
                             if (s.likes > 0) Row(Modifier.align(Alignment.BottomEnd).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -212,9 +212,9 @@ class SoUploadShortPage : PageScreen() {
                 try {
                     val r = soUpload(c, "/api/shorts", f, mapOf("caption" to caption.trim())) { v -> progress = v }
                     r.optJSONObject("short")?.let { s -> runCatching { Clip.upload(s) }.getOrNull()?.let { clip -> Feeds.uploads.items.removeAll { it.key == clip.key }; Feeds.uploads.items.add(0, clip); Feeds.startKey = clip.key } }
-                    toast(c, "Uploaded ✓"); Feeds.who = null; Feeds.tab = ShortsTab.Uploads; Nav.back()
+                    toast(c, "Uploaded ✓"); Feeds.who = null; Feeds.tab = ShortsTab.All; Nav.back()
                 } catch (e: Exception) {
-                    toast(c, if (Api.isOffline(e)) "Connection lost. Check Uploads before trying again, so it isn't posted twice." else Api.friendly(e))
+                    toast(c, if (Api.isOffline(e)) "Connection lost. Check Shorts before trying again, so it isn't posted twice." else Api.friendly(e))
                 } finally { progress = null }
             }
         }
@@ -266,8 +266,7 @@ fun SoShortsTopBar(tabs: List<ShortsTab>, tab: ShortsTab, who: String?, topic: S
             .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Black.copy(alpha = .45f), Color.Transparent)))) {
             Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconBtn(Sym.Search, "Search Shorts", { Nav.open(SoSearchPage(4)) }, tint = Color.White, size = if (smallScreen) 34.dp else 40.dp)
-                // The feeds always fit at 480 px (For You · Following · Uploads · Saved); on a small screen the topics
-                // button rides at the end of the same row instead of taking room from the names.
+                // The one plain row: All · For You · Following · Saved, with Categories under it.
                 androidx.compose.foundation.lazy.LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(0.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically) {
                     items(tabs.size) { ti ->
@@ -280,15 +279,6 @@ fun SoShortsTopBar(tabs: List<ShortsTab>, tab: ShortsTab, who: String?, topic: S
                             Box(Modifier.padding(top = 2.dp).size(width = 18.dp, height = 2.dp).background(if (t == tab) Color.White else Color.Transparent, RoundedCornerShape(1.dp)))
                         }
                     }
-                    if (tab == ShortsTab.ForYou && smallScreen && who == null) item {
-                        Box {
-                            var topicsOpen by remember { mutableStateOf(false) }
-                            IconBtn(Sym.Tune, "Topics", { topicsOpen = true }, tint = if (topic == "All") Color.White else Gold, size = 34.dp)
-                            DropdownMenu(topicsOpen, { topicsOpen = false }) {
-                                for ((v, label) in SO_SHORT_TOPICS) DropdownMenuItem(text = { Text((if (v == topic) "✓ " else "   ") + label) }, onClick = { SoShortTopics.topic = v; topicsOpen = false })
-                            }
-                        }
-                    }
                 }
                 if (tab == ShortsTab.Following) IconBtn(Sym.PersonAdd, "Follow more people", { Nav.open(SoFollowPeoplePage()) }, tint = Color.White, size = if (smallScreen) 34.dp else 40.dp)
                 IconBtn(Sym.AddCircle, "Upload a Short", { Nav.open(SoUploadShortPage()) }, tint = Color.White, size = if (smallScreen) 36.dp else 40.dp)
@@ -298,7 +288,7 @@ fun SoShortsTopBar(tabs: List<ShortsTab>, tab: ShortsTab, who: String?, topic: S
                 Text("@" + Feeds.whoName.ifBlank { "creator" }, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 Icon(Sym.Close, "Show everyone", tint = Color.White, modifier = Modifier.padding(start = 6.dp).size(16.dp))
             }
-            else if (tab == ShortsTab.ForYou && !smallScreen) SoChips(SO_SHORT_TOPICS.map { it.second }, SO_SHORT_TOPICS.indexOfFirst { it.first == topic }.coerceAtLeast(0),
+            else if (tab == ShortsTab.ForYou || tab == ShortsTab.All) SoChips(SO_SHORT_TOPICS.map { it.second }, SO_SHORT_TOPICS.indexOfFirst { it.first == topic }.coerceAtLeast(0),
                 { SoShortTopics.topic = SO_SHORT_TOPICS[it].first }, dark = true)
         }
 }
