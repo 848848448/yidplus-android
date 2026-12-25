@@ -84,7 +84,9 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
+        // Splash shows the logo immediately and leaves on the first frame (no keep condition = never held);
+        // remove it at once on exit so there is no faint-logo fade before Chats.
+        installSplashScreen().setOnExitAnimationListener { it.remove() }
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val cfg = resources.configuration
@@ -179,7 +181,7 @@ class MainActivity : ComponentActivity() {
             Intent.ACTION_VIEW -> {
                 val d = i.data ?: return
                 if (d.scheme == "yidplus" && d.host == "auth") {
-                    lifecycleScope.launch { if (GoogleAuth.finish(this@MainActivity, d)) { toast(this@MainActivity, "Signed in"); NotifyWorker.schedule(this@MainActivity) } else toast(this@MainActivity, getString(R.string.google_failed)) }
+                    lifecycleScope.launch { if (GoogleAuth.finish(this@MainActivity, d)) { toast(this@MainActivity, "Signed in"); NotifyWorker.schedule(this@MainActivity); Nav.stack.clear(); Nav.clearDetails(); Nav.go(Tab.Chats) } else toast(this@MainActivity, getString(R.string.google_failed)) }
                 } else if (d.scheme == "https") route(this, d.toString())
             }
         }
@@ -223,7 +225,9 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         UpdateUi.onResume(this)
         if (com.yidplus.app.ui.AppLock.enabled && com.yidplus.app.ui.AppLock.locked) promptAppUnlock()
-        if (Session.me != null) lifecycleScope.launch { Session.refresh() }
+        // Retry on resume whenever a session cookie exists — including cookie-but-no-me after a
+        // degraded backend answer, so the app recovers by itself instead of sitting signed-out.
+        if (com.yidplus.app.data.Api.hasSession()) lifecycleScope.launch { Session.refresh() }
         lifecycleScope.launch { com.yidplus.app.data.SiteConfig.refresh() }
     }
 

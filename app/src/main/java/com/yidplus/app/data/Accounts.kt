@@ -22,7 +22,9 @@ object Accounts {
     fun init(ctx: Context) { if (!::p.isInitialized) p = ctx.applicationContext.getSharedPreferences("accounts", Context.MODE_PRIVATE) }
 
     private fun load(): JSONObject = runCatching { JSONObject(p.getString("data", null) ?: "{}") }.getOrDefault(JSONObject())
-    private fun save(o: JSONObject) { p.edit().putString("data", o.toString()).apply(); version++ }
+    // commit(): the roster holds each account's cookies; losing it to a kill right after
+    // sign-in/switch would strand the other accounts at "sign in again".
+    private fun save(o: JSONObject) { p.edit().putString("data", o.toString()).commit(); version++ }
 
     fun activeId(): String? = load().optString("active", "").ifBlank { null }
 

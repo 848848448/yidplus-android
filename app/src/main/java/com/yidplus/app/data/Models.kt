@@ -14,7 +14,17 @@ data class TgChannel(val username: String, val title: String, val photo: String?
     companion object {
         fun from(j: JSONObject) = TgChannel(j.str("username"), j.str("title").ifBlank { j.str("username") }, Api.abs(j.strOrNull("photo_url")),
             j.optInt("members"), j.str("last_text"), j.str("last_media"), j.strOrNull("last_post_at"), j.optInt("unread"), j.optBoolean("joined"))
-        fun list(j: JSONObject) = j.optJSONArray("channels").objects().map(::from)
+        fun list(j: JSONObject): List<TgChannel> {
+            // One row per channel: the same @username (any case, with or without @) is the same channel,
+            // even if the site sends it twice; keep the copy with the newest post / unread.
+            val by = LinkedHashMap<String, TgChannel>()
+            for (ch in j.optJSONArray("channels").objects().map(::from)) {
+                val k = ch.username.trim().removePrefix("@").lowercase(); if (k.isBlank()) continue
+                val old = by[k]
+                if (old == null || (ch.lastAt ?: "") > (old.lastAt ?: "") || ch.unread > old.unread || (ch.joined && !old.joined)) by[k] = ch
+            }
+            return by.values.toList()
+        }
     }
 }
 

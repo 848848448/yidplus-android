@@ -255,51 +255,109 @@ object Fixture {
     }
 }
 
-/** Keeps the site's cookies (the yp_session sign-in) across app restarts. */
+/**
+ * Keeps the site's cookies (the yp_session sign-in) across app restarts, for 180 days.
+ *
+ * Root-cause fixes for "Signed in, but the session didn't stick":
+ * - Cookie.toString() is only "name=value" — persisting that dropped expiry/domain/path, so the
+ *   restored cookie was a session cookie with no lifetime. The full Set-Cookie form is stored now.
+ * - apply() is async: killing the app right after sign-in could lose the cookie. Session-cookie
+ *   writes commit() synchronously.
+ * - A yp_session the server sends without an expiry (session cookie), and the token adopted from
+ *   the browser hand-off, are kept for 180 days on the phone (the server token still governs).
+ */
 class PrefsCookieJar(ctx: Context) : CookieJar {
     private val prefs = ctx.getSharedPreferences("cookies", Context.MODE_PRIVATE)
     private val mem = LinkedHashMap<String, Cookie>()
     private val base = HttpUrl.Builder().scheme("https").host("yidplus.com").build()
 
-    init {
-        for ((k, v) in prefs.all) {
-            val c = (v as? String)?.let { Cookie.parse(base, it) } ?: continue
-            if (c.expiresAt > System.currentTimeMillis()) mem[k] = c
+    companion object { const val SESSION_MS = 180L * 24 * 3600 * 1000 }
+
+    /** Full Set-Cookie form (Cookie.toString() alone loses expiry/domain/path/secure). */
+    private fun serialize(c: Cookie): String {
+        // Cap absurd expiries (e.g. Long.MAX_VALUE): an unparseable Expires date would make
+        // Cookie.parse drop the whole cookie on the next start — a lost sign-in.
+        val exp = c.expiresAt.coerceAtMost(System.currentTimeMillis() + SESSION_MS * 4)
+        val date = java.text.SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss 'GMT'", java.util.Locale.US)
+            .apply { timeZone = java.util.TimeZone.getTimeZone("GMT") }.format(java.util.Date(exp))
+        return buildString {
+            append(c.name).append('=').append(c.value)
+            append("; Expires=").append(date)
+            append("; Domain=").append(c.domain)
+            append("; Path=").append(c.path)
+            if (c.secure) append("; Secure")
+            if (c.httpOnly) append("; HttpOnly")
         }
+    }
+
+    /** yp_session lives 180 days on the phone: a session cookie, a shorter Max-Age, or a legacy
+      * entry with no expiry all become 180 days (the server token itself still governs). */
+    private fun withLifetime(c: Cookie): Cookie {
+        val now = System.currentTimeMillis()
+        val needsLifetime = !c.persistent || c.expiresAt < now + SESSION_MS || c.expiresAt > now + SESSION_MS * 2
+        if (c.name != "yp_session" || !needsLifetime) return c
+        return Cookie.Builder().name(c.name).value(c.value).domain(c.domain).path(c.path)
+            .apply { if (c.secure) secure(); if (c.httpOnly) httpOnly() }
+            .expiresAt(now + SESSION_MS).build()
+    }
+
+    init {
+        val e = prefs.edit(); var changed = false
+        for ((k, v) in prefs.all) {
+            val parsed = (v as? String)?.let { Cookie.parse(base, it) } ?: continue
+            if (parsed.expiresAt <= System.currentTimeMillis() || parsed.value.isEmpty()) {
+                e.remove(k); changed = true; continue
+            }
+            val c = withLifetime(parsed) // legacy "name=value" entries gain a real 180-day expiry
+            mem[k] = c
+            if (c !== parsed) { e.putString(k, serialize(c)); changed = true }
+        }
+        if (changed) e.commit()
     }
 
     @Synchronized override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
-        if (!url.host.endsWith("yidplus.com")) return
-        val e = prefs.edit()
-        for (c in cookies) {
-            if (c.expiresAt <= System.currentTimeMillis() || c.value.isEmpty()) { mem.remove(c.name); e.remove(c.name) }
-            else { mem[c.name] = c; e.putString(c.name, c.toString()) }
+        if (url.host != "yidplus.com" && !url.host.endsWith(".yidplus.com")) return
+        val e = prefs.edit(); var sessionTouched = false
+        for (raw in cookies) {
+            if (raw.name == "yp_session") sessionTouched = true
+            if (raw.expiresAt <= System.currentTimeMillis() || raw.value.isEmpty()) {
+                mem.remove(raw.name); e.remove(raw.name)
+            } else {
+                val c = withLifetime(raw)
+                mem[c.name] = c; e.putString(c.name, serialize(c))
+            }
         }
-        e.apply()
+        // The sign-in cookie must survive the app being killed a second later: write it now.
+        if (sessionTouched) e.commit() else e.apply()
     }
 
     @Synchronized override fun loadForRequest(url: HttpUrl): List<Cookie> =
-        if (url.host.endsWith("yidplus.com")) mem.values.filter { it.expiresAt > System.currentTimeMillis() } else emptyList()
+        // Cookie.matches enforces domain/host-only, path and Secure — a cookie set for one
+        // subdomain or path must not leak to every yidplus.com request.
+        if (url.host == "yidplus.com" || url.host.endsWith(".yidplus.com"))
+            mem.values.filter { it.expiresAt > System.currentTimeMillis() && it.matches(url) } else emptyList()
 
-    @Synchronized fun has(name: String) = mem[name]?.let { it.expiresAt > System.currentTimeMillis() } == true
+    @Synchronized fun has(name: String) = mem[name]?.let { it.expiresAt > System.currentTimeMillis() && it.value.isNotEmpty() } == true
     @Synchronized fun value(name: String) = mem[name]?.value
     @Synchronized fun put(name: String, value: String) {
         val c = Cookie.Builder().name(name).value(value).domain("yidplus.com").path("/").secure().httpOnly()
-            .expiresAt(System.currentTimeMillis() + 30L * 24 * 3600 * 1000).build()
-        mem[name] = c; prefs.edit().putString(name, c.toString()).apply()
+            .expiresAt(System.currentTimeMillis() + SESSION_MS).build()
+        mem[name] = c; prefs.edit().putString(name, serialize(c)).commit()
     }
-    @Synchronized fun clear() { mem.clear(); prefs.edit().clear().apply() }
+    @Synchronized fun clear() { mem.clear(); prefs.edit().clear().commit() }
 
-    /** Multi-account: the whole cookie set as plain strings, to stash under one account and restore for another. */
-    @Synchronized fun snapshot(): Map<String, String> = prefs.all.mapNotNull { (k, v) -> (v as? String)?.let { k to it } }.toMap()
+    /** Multi-account: the whole cookie set (full Set-Cookie form), to stash/restore per account. */
+    @Synchronized fun snapshot(): Map<String, String> = mem.mapValues { serialize(it.value) }
     @Synchronized fun restore(snap: Map<String, String>) {
         mem.clear()
         val e = prefs.edit().clear()
         for ((k, v) in snap) {
-            val c = Cookie.parse(base, v) ?: continue
-            if (c.expiresAt > System.currentTimeMillis()) { mem[k] = c; e.putString(k, v) }
+            val parsed = Cookie.parse(base, v) ?: continue
+            if (parsed.expiresAt > System.currentTimeMillis() && parsed.value.isNotEmpty()) {
+                val c = withLifetime(parsed); mem[k] = c; e.putString(k, serialize(c))
+            }
         }
-        e.apply()
+        e.commit()
     }
 }
 

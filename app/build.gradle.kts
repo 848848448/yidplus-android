@@ -6,7 +6,7 @@ plugins {
 
 // One place for the version. CI passes -PversionName=1.2.3 from the git tag (v1.2.3);
 // versionCode is derived from it (1.2.3 -> 10203), so it always goes up with the version.
-val appVersionName: String = (project.findProperty("versionName") as String?) ?: "2.0.0"
+val appVersionName: String = (project.findProperty("versionName") as String?) ?: "2.32.0"
 val appVersionCode: Int = appVersionName.split(".").map { it.toInt() }.let { (a, b, c) -> a * 10000 + b * 100 + c }
 
 android {
@@ -25,6 +25,13 @@ android {
         buildConfigField("boolean", "FCM", (project.findProperty("fcm") as String? ?: "true"))
         // QA seams (fixture mode, QA_* actions, qa_page, QA receivers) exist only in builds made with -Pqa=true. Default is off, so the shipped app ignores them.
         buildConfigField("boolean", "QA", (project.findProperty("qa") as String? ?: "false"))
+        // Sign in with Google (native Credential Manager picker): the WEB OAuth client ID from the Google
+        // Cloud console (same project as the website's Google login) — it is the ID token's audience, never
+        // the Android client's ID. Pass -PgoogleWebClientId=<id>.apps.googleusercontent.com or set env
+        // GOOGLE_WEB_CLIENT_ID. Blank = not configured yet; the app then uses the old browser Google flow.
+        // The console also needs an Android OAuth client: package com.yidplus.app + signing-cert SHA-1.
+        val googleWebClientId = (project.findProperty("googleWebClientId") as String?) ?: System.getenv("GOOGLE_WEB_CLIENT_ID") ?: ""
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"" + googleWebClientId + "\"")
     }
 
     signingConfigs {
@@ -81,6 +88,10 @@ dependencies {
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.core:core-splashscreen:1.0.1")
     implementation("androidx.browser:browser:1.8.0")
+    // Native Sign in with Google: Credential Manager account picker (all phone Google accounts, in-app).
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 

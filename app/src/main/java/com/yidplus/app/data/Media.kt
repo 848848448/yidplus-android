@@ -19,33 +19,68 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import java.io.File
 
-/** Video plumbing: one disk cache for all videos, and a pre-loader that fetches the start of the next Clip. */
+/**
+ * Video plumbing, two caches kept apart on purpose:
+ * - chat / channel / status video: persistent in filesDir/media/video, counted in
+ *   "Storage and data" and cleared/pruned there like WhatsApp media.
+ * - Shorts video: its own cacheDir/shorts-video, EXCLUDED from the storage count, the clear
+ *   button and the keep limit, and NOT gated by the media auto-download rules (Shorts is a
+ *   feed you opened on purpose; the rules are for chat media arriving on its own).
+ */
 @OptIn(UnstableApi::class)
 object Media {
   private var cache: SimpleCache? = null
+  private var shortsCache: SimpleCache? = null
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
   private var prefetchJob: Job? = null
-  @Synchronized fun cache(ctx: Context): SimpleCache = cache ?: SimpleCache(File(ctx.cacheDir, "video"), LeastRecentlyUsedCacheEvictor(150L * 1024 * 1024),
-    StandaloneDatabaseProvider(ctx)).also { cache = it }
-  fun dataSource(ctx: Context): CacheDataSource.Factory = CacheDataSource.Factory()
-    .setCache(cache(ctx))
+  @Volatile private var prefetchWriter: CacheWriter? = null
+
+  @Synchronized fun cache(ctx: Context): SimpleCache = cache ?: SimpleCache(AppStorage.videoDir(ctx),
+    LeastRecentlyUsedCacheEvictor(150L * 1024 * 1024), StandaloneDatabaseProvider(ctx)).also { cache = it }
+
+  @Synchronized fun shortsCache(ctx: Context): SimpleCache = shortsCache ?: SimpleCache(AppStorage.shortsDir(ctx),
+    LeastRecentlyUsedCacheEvictor(150L * 1024 * 1024), StandaloneDatabaseProvider(ctx)).also { shortsCache = it }
+
+  /**
+   * Empty the persistent (chat/channel/status) cache for Storage "Clear media".
+   * Evict through the cache itself instead of release()+deleting files: players still
+   * holding this cache keep working (they just re-download), and no open index is left
+   * pointing at deleted files. The Shorts cache is untouched.
+   */
+  @Synchronized fun clearPersistent() {
+    val c = cache ?: return
+    runCatching { c.keys.toList().forEach { k -> runCatching { c.removeResource(k) } } }
+  }
+
+  fun dataSource(ctx: Context, shorts: Boolean = false): CacheDataSource.Factory = CacheDataSource.Factory()
+    .setCache(if (shorts) shortsCache(ctx) else cache(ctx))
     .setUpstreamDataSourceFactory(OkHttpDataSource.Factory(Api.http))
     .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
-  /** A light player for weak phones: small buffers so the first frame comes fast. */
-  fun player(ctx: Context): ExoPlayer {
+
+  /** A light player for weak phones: small buffers so the first frame comes fast. [shorts] picks the Shorts cache. */
+  fun player(ctx: Context, shorts: Boolean = false): ExoPlayer {
     val load = DefaultLoadControl.Builder().setBufferDurationsMs(2500, 15000, 700, 1500).setPrioritizeTimeOverSizeThresholds(true).build()
-    return ExoPlayer.Builder(ctx).setMediaSourceFactory(DefaultMediaSourceFactory(dataSource(ctx))).setLoadControl(load).build()
+    return ExoPlayer.Builder(ctx).setMediaSourceFactory(DefaultMediaSourceFactory(dataSource(ctx, shorts))).setLoadControl(load).build()
   }
-  /** Download the first ~700 KB of the next videos into the cache so they start at once. Only when the video auto-download rule allows it on this network; the video in view still plays on demand. */
+
+  /** Download the first ~700 KB of the next Shorts into the Shorts cache so they start at once.
+    * No auto-download gate: those rules are for chat media, not for the Shorts feed. */
   fun prefetch(ctx: Context, urls: List<String>) {
+    // Cancel the actual writer, not only the coroutine: CacheWriter.cache() blocks on IO,
+    // and a stale prefetch competing with the video on screen is exactly what starved
+    // Shorts start before. The current video always wins.
+    runCatching { prefetchWriter?.cancel() }
     prefetchJob?.cancel()
-    if (!Prefs.autoDownload(Prefs.DlMedia.Video)) return
     prefetchJob = scope.launch {
-      for (u in urls) runCatching {
-        val spec = DataSpec.Builder().setUri(Uri.parse(u)).setPosition(0).setLength(700L * 1024).build()
-        CacheWriter(dataSource(ctx).createDataSource(), spec, null, null).cache()
+      for (u in urls.distinct()) {
+        if (u.isBlank()) continue
+        runCatching {
+          val spec = DataSpec.Builder().setUri(Uri.parse(u)).setPosition(0).setLength(700L * 1024).build()
+          val w = CacheWriter(dataSource(ctx, shorts = true).createDataSource(), spec, null, null)
+          prefetchWriter = w
+          try { w.cache() } finally { if (prefetchWriter === w) prefetchWriter = null }
+        }
       }
     }
   }
