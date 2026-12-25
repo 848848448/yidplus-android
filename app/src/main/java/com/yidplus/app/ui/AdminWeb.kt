@@ -88,7 +88,7 @@ data class AdminWebPage(val section: String? = null) : PageScreen() {
             }
             val ok = unlocked
             if (ok == null) AdminPinForm { unlocked = AdminPin.pin }
-AdminWebView(url, ok, section, Modifier.weight(1f))
+            else AdminWebView(url, ok, section, Modifier.weight(1f))
         }
     }
 }
