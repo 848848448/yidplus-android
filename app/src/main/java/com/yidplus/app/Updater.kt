@@ -46,12 +46,19 @@ data class UpdateInfo(
 )
 
 /**
- * Updates come from this repo's GitHub Releases. Each release carries the signed APK and a
- * small version.json; "latest/download/version.json" always points at the newest release.
+ * Updates are checked against three feeds and the NEWEST answer wins, so a stale
+ * answer from any one of them can never hide a release again (that is exactly what
+ * happened when the site still said 2.31.8 after 2.32.0/2.32.1 were published):
+ *  1. the site's /api/app-update (tester-aware channel for the signed-in session),
+ *  2. the site's static /app-version.json (updated with every release),
+ *  3. GitHub Releases "latest/download/version.json".
+ * Every feed request carries a unique cache-buster and no-store headers, so no
+ * phone or network cache can serve yesterday's version.json.
  */
 object Updater {
     private const val TAG = "YidUpdater"
     val FEED = "https://github.com/${BuildConfig.UPDATE_REPO}/releases/latest/download/version.json"
+    private const val SITE_FEED = "https://yidplus.com/app-version.json"
     private const val PREFS = "updates"
 
     fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -65,7 +72,8 @@ object Updater {
             c.readTimeout = 30_000
             c.useCaches = false
             c.setRequestProperty("User-Agent", "YidPlusApp/${BuildConfig.VERSION_NAME} (Android)")
-            c.setRequestProperty("Cache-Control", "no-cache")
+            c.setRequestProperty("Cache-Control", "no-cache, no-store, must-revalidate")
+            c.setRequestProperty("Pragma", "no-cache")
             val code = c.responseCode
             if (code in 300..399) {
                 val loc = c.getHeaderField("Location") ?: throw IllegalStateException("redirect without location")
@@ -77,20 +85,29 @@ object Updater {
         throw IllegalStateException("too many redirects")
     }
 
-    /** Suspending. First asks the site which release this session should get, then falls back to the GitHub feed. Null when neither can be reached. */
+    /**
+     * Suspending. Asks every feed (site channel, site static feed, GitHub) and
+     * returns the newest version any of them reports. A stale or cached answer
+     * from one feed can no longer mask a newer release on another. Null only
+     * when no feed could be reached at all.
+     */
     suspend fun fetch(): UpdateInfo? {
-        // Tester-aware first: the site answers /api/app-update with the channel for
-        // the signed-in session (test channel for testers, stable for everyone else).
-        // Api.get sends the app's session cookie with the call, so the site knows
-        // which channel this user is on. Any failure returns null and we fall back
-        // to the GitHub feed below.
-        fetchServerUpdate()?.let { return it }
-        return runCatching {
-        val c = open(FEED)
+        val candidates = listOfNotNull(
+            fetchServerUpdate(),
+            fetchFeed(SITE_FEED),
+            fetchFeed(FEED),
+        )
+        return candidates.maxByOrNull { it.versionCode }
+    }
+
+    /** One version.json feed, fetched fresh: unique cache-buster + no-store. */
+    private fun fetchFeed(feed: String): UpdateInfo? = runCatching {
+        val sep = if (feed.contains("?")) "&" else "?"
+        val c = open(feed + sep + "t=" + System.currentTimeMillis())
         try {
             check(c.responseCode == 200) { "feed answered ${c.responseCode}" }
             val j = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
-            val apk = j.getString("apkUrl")
+            val apk = j.optString("apkUrl", "").ifBlank { j.optString("apk", "") }
             require(apk.startsWith("https://github.com/${BuildConfig.UPDATE_REPO}/releases/download/"))
             UpdateInfo(
                 versionCode = j.getLong("versionCode"),
@@ -101,8 +118,7 @@ object Updater {
                 notes = j.optString("notes", ""),
             )
         } finally { c.disconnect() }
-    }.onFailure { Log.w(TAG, "feed", it) }.getOrNull()
-    }
+    }.onFailure { Log.w(TAG, "feed $feed", it) }.getOrNull()
 
     /** Ask the site which release this session should get, or null on any failure. */
     private suspend fun fetchServerUpdate(): UpdateInfo? = try {

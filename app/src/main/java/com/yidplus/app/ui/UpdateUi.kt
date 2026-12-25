@@ -39,7 +39,11 @@ object UpdateUi {
     private var awaitingPermission = false
     private val cancelled = AtomicBoolean(false)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private const val EVERY = 6L * 60 * 60 * 1000
+    // Check on every app open (a fresh process always checks) and on every manual
+    // tap. The only guard is in-memory, so returning to the app seconds later does
+    // not refetch; the old persisted 6-hour throttle hid new releases for hours.
+    private const val MIN_GAP_MS = 60L * 1000
+    @Volatile private var lastCheckAt = 0L
     // Update reminder: at most 3 showings a day, every day, until the user updates. The last day shown and that day's count are persisted; the count resets on a new day.
     private const val MAX_REMINDERS_PER_DAY = 3
     private fun todayString(): String = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
@@ -48,15 +52,15 @@ object UpdateUi {
 
     fun check(ctx: Context, force: Boolean, userAsked: Boolean = false) {
         if (BuildConfig.VERSION_NAME.startsWith("0.0.") && !userAsked) return // CI test builds never offer updates
-        val prefs = Updater.prefs(ctx)
-        if (!force && System.currentTimeMillis() - prefs.getLong("lastUiCheck", 0L) < EVERY) return
-        prefs.edit().putLong("lastUiCheck", System.currentTimeMillis()).apply()
+        val now = System.currentTimeMillis()
+        if (!force && now - lastCheckAt < MIN_GAP_MS) return
+        lastCheckAt = now
         if (userAsked) status = "checking…"
         scope.launch {
             val info = withContext(Dispatchers.IO) { Updater.fetch() }
             when {
                 info == null -> { if (userAsked) { status = "couldn't check"; toast(ctx, "Couldn't check for updates right now") } }
-                !Updater.isNewer(ctx, info) -> { status = "up to date"; if (userAsked) toast(ctx, "YID PLUS is up to date (${BuildConfig.VERSION_NAME})") }
+                !Updater.isNewer(ctx, info) -> { status = "up to date · latest ${info.versionName}"; if (userAsked) toast(ctx, "YID PLUS is up to date (${BuildConfig.VERSION_NAME}, latest ${info.versionName})") }
                 else -> {
                     status = "${info.versionName} available"
                     val shownToday = remindersShownToday(ctx)
@@ -75,7 +79,7 @@ object UpdateUi {
             val info = withContext(Dispatchers.IO) { Updater.fetch() }
             when {
                 info == null -> { status = "couldn't check"; toast(ctx, "Couldn't check for updates right now") }
-                !Updater.isNewer(ctx, info) -> { status = "up to date"; toast(ctx, "YID PLUS is up to date (${BuildConfig.VERSION_NAME})") }
+                !Updater.isNewer(ctx, info) -> { status = "up to date · latest ${info.versionName}"; toast(ctx, "YID PLUS is up to date (${BuildConfig.VERSION_NAME}, latest ${info.versionName})") }
                 else -> { status = "${info.versionName} available"; start(ctx, info) }
             }
         }

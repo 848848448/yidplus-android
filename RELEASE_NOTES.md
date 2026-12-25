@@ -1,3 +1,6 @@
+## New in 2.32.2
+- **Updates now reach the app:** the app checks for a new version every time it opens (no more waiting hours), always asks fresh so an old cached answer cannot hide a release, and shows the latest version it found next to "Check for updates". If one update source is behind, the newest one wins.
+
 ## New in 2.32.1
 - **Admin crash fixed:** opening Admin no longer throws you out of the app. The PIN screen now opens properly; enter your PIN once and the Admin panel works.
 
