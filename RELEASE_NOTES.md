@@ -1,3 +1,6 @@
+## New in 2.32.1
+- **Admin crash fixed:** opening Admin no longer throws you out of the app. The PIN screen now opens properly; enter your PIN once and the Admin panel works.
+
 ## New in 2.32.0
 - **Everything since 2.31.8, in one update:** the new splash/startup, Shorts next-video autoplay (pause holds only that video), All tab newest-first with endless loop, remove-channel crash fix, freshest-first, creator and Saved looping, Site Tools fix, and crash fixes — plus everything below.
 - **Opens into Chats:** the app now always opens straight into Chats, never Settings or the last screen.

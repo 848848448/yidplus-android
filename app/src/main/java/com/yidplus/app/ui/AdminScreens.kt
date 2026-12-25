@@ -116,7 +116,8 @@ class AdminPage : PageScreen() {
             return
         }
         val sec = section
-        if (sec != null) {
+        LaunchedEffect(sec) {
+          if (sec != null) {
             Nav.open(when (sec) {
                 "users" -> AdminUsersPage()
                 "channels" -> AdminChannelsPage(); "blocked-video-channels" -> BlockedVideoChannelsPage()
@@ -165,6 +166,7 @@ class AdminPage : PageScreen() {
                 else -> AdminWebPage(sec)
             })
             section = null
+          }
         }
         SettingsPage("Admin", sub = "Manage the site", scrollState = AdminScroll.adminHub) {
             // ── Right now ──
@@ -184,7 +186,7 @@ class AdminPage : PageScreen() {
                     }
                     if (stats == null && now == null && statsRes.error == null && nowRes.error == null) Text("Loading stats…",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    val online = now?.optJSONArray("online_users").objects()
+                    val online = now?.optJSONArray("online_users").objects().distinctBy { it.str("id").ifBlank { it.str("nickname") } }
                     if (online.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
                         items(online.take(30), key = { it.str("id") }) { u ->
                             Column(Modifier.width(56.dp).tap(RoundedCornerShape(10.dp)) { Nav.open(AdminUserPage(u.str("id"), u.toString())) }, horizontalAlignment = Alignment.CenterHorizontally) {

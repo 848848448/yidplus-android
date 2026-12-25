@@ -9,8 +9,6 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.background
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -61,7 +59,9 @@ fun AdminPinForm(onUnlock: () -> Unit) {
             busy = false
         }
     }
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp),
+    // No verticalScroll here: AdminPinForm is shown inside SettingsPage, which already scrolls.
+    // A nested vertical scroll is measured with infinite height and crashes the app on entry.
+    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Icon(Sym.Lock, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
         Text("Admin PIN", style = MaterialTheme.typography.titleLarge)
