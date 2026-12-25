@@ -14,6 +14,12 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -198,7 +204,10 @@ internal fun ChEmpty(icon: ImageVector, text: String, modifier: Modifier = Modif
 /** Skeleton rows while the list loads (instead of a bare spinner). */
 @Composable
 internal fun ChSkeleton(rows: Int = 8) {
-    val c = MaterialTheme.colorScheme.onSurface.copy(alpha = .08f)
+    // Gentle shimmer so a loading list reads as loading, not frozen (respecting Reduce motion via YidMotion).
+    val t = rememberInfiniteTransition(label = "skeleton")
+    val a by t.animateFloat(.05f, .14f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse), label = "skeleton-alpha")
+    val c = MaterialTheme.colorScheme.onSurface.copy(alpha = a)
     Column(Modifier.fillMaxSize()) {
         repeat(rows) {
             Row(Modifier.fillMaxWidth().height(72.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -3,7 +3,8 @@
     <color name="brand">#1F6F5C</color>
     <color name="brand_dark">#14221F</color>
     <color name="gold">#D4AF37</color>
-    <color name="splash_bg">#14221F</color>
+    <!-- Matches splash_icon.png (white background, wide logo) so the full logo shows at full opacity, uncropped. -->
+    <color name="splash_bg">#FFFFFF</color>
     <color name="page_bg">#F0F5F3</color>
     <color name="bar_default">#FFFFFF</color>
     <color name="refresh_bg">#FFFFFF</color>
