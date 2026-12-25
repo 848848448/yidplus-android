@@ -1,3 +1,18 @@
+## New in 2.32.0
+- **Everything since 2.31.8, in one update:** the new splash/startup, Shorts next-video autoplay (pause holds only that video), All tab newest-first with endless loop, remove-channel crash fix, freshest-first, creator and Saved looping, Site Tools fix, and crash fixes — plus everything below.
+- **Opens into Chats:** the app now always opens straight into Chats, never Settings or the last screen.
+- **Shorts:** one plain row — All, For You, Following, Saved — with Categories under it.
+- **Channels:** each channel shows once, counts match the list, and the remove list is clean and sorted.
+- **Settings:** cleaned up, duplicated rows removed.
+- **Admin:** enter your PIN once and stats, App updates and Outside videos work; no more fake zeros or stuck checking.
+- **Sign in first:** opening the app signed out now shows a full-screen Sign in / Sign up page only, like WhatsApp — no bottom bar and no Settings until you are signed in. There is no guest mode in the app.
+- **Sign in with Google, in the app:** tapping **Sign in with Google** now opens Google's own account picker right inside the app, showing every Google account on your phone — pick one and you are in, no browser. Signing in with email and password works exactly as before.
+- **Sign-in that sticks:** fixed "Signed in, but the session didn't stick" — your sign-in is now saved properly for 180 days, and a slow or degraded server answer no longer signs you out or blocks a good sign-in. If the site cannot confirm your account for a moment, the app stays open and checks again when you come back.
+- **Ads, the new way only:** a Sponsored slide can appear in Shorts (at most 1 after every 12 videos, none in the first 8, at least 4 minutes apart, never 2 in a row, at most 3 a day), plus a Channel Banner and one gold Sponsored Channel in Channels. Never in Chats. Settings now has **Advertise With Us**.
+- **Storage and data, like WhatsApp:** see how much space your chat, channel and status media takes with a clear bar, review and delete files larger than 5 MB, set a keep limit, clear media, and choose media auto-download for mobile data, Wi-Fi and roaming. Shorts has its own separate cache that is not counted or cleared there, and Shorts always loads when you open it.
+- **Shorts never ends:** at the oldest video Shorts loops back to the start instead of stopping. A sponsored slide never loops, a broken video stays put for you to swipe past, and swiping back and forth no longer counts the same video again toward when an ad may appear.
+- **Fixes from a full check:** switching accounts while the site is slow no longer signs the other account out; signing out really signs out everywhere in the app; clearing media no longer breaks photo and video caching; round video messages start playing when tapped; and several rare crashes from lists changing under your finger (Chats, Channels, Shorts, photo viewer) are fixed.
+
 ## 2.31.4
 
 - Video channels: the owner or an admin can now remove a video channel from Channels -> Videos. After confirming, the channel disappears from the list and from Shorts.
