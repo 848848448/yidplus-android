@@ -68,7 +68,7 @@ object Prefs {
     ctx = c.applicationContext
     theme = p.getInt("theme", 0); muted = p.getBoolean("muted", false); notify = p.getBoolean("notify", true)
     keypadHintSeen = p.getBoolean("keypadHint", false)
-    autoAdvance = p.getBoolean("autoAdvance", true)
+    autoAdvance = true // owner order: a finished Short always moves to the next
     keepLimitBytes = p.getLong("keepLimitBytes", 0L)
     darkFrom = p.getInt("darkFrom", 19); darkTo = p.getInt("darkTo", 7)
     dlPhotoMobile = p.getBoolean("dl_photo_mobile", true); dlPhotoWifi = p.getBoolean("dl_photo_wifi", true); dlPhotoRoaming = p.getBoolean("dl_photo_roaming", false)

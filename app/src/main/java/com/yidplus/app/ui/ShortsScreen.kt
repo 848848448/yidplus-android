@@ -94,7 +94,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -154,7 +153,7 @@ private sealed class FeedPage {
 /** The feeds live as long as the app, so going back to Shorts is instant and keeps your place. */
 object Feeds {
     var tab by mutableStateOf(ShortsTab.All)
-    var feedOff by mutableStateOf(false)
+    var srcOff by mutableStateOf(false)
     /** People whose own video list was fetched for the Following tab this session (so a person with no videos is not asked again and again). */
     val followFetched = HashSet<String>()
     /** Following's own repost check (poster fingerprint + length, as ShortFeed.vet does for For You): videos found to repeat an earlier one are hidden from Following. */
@@ -269,23 +268,23 @@ class ShortFeed(private val src: Boolean) {
             } else {
                 if (items.isEmpty() && stage == 0) {
                     val cached = withContext(Dispatchers.IO) { Disk.read("shorts-first") }
-                    if (cached != null) { SoShortTopics.learn(cached); items.addAll(Clip.feedPage(cached).filter(::fresh)) }
+                    if (cached != null) { SoShortTopics.learn(cached); items.addAll(Clip.srcPage(cached).filter(::fresh)) }
                 }
                 val path = when (stage) {
-                    0 -> "/api/feed?n=8"
-                    1 -> "/api/feed"
-                    else -> cursor?.let { "/api/feed?before=" + URLEncoder.encode(it, "UTF-8") }
+                    0 -> "/api/src-shorts?n=8"
+                    1 -> "/api/src-shorts"
+                    else -> cursor?.let { "/api/src-shorts?before=" + URLEncoder.encode(it, "UTF-8") }
                 }
                 if (path == null) { end = true; return }
                 val j = Api.get(path)
-                if (j.optBoolean("off")) { Feeds.feedOff = true; end = true; items.clear(); return }
+                if (j.optBoolean("off")) { Feeds.srcOff = true; end = true; items.clear(); return }
                 SoShortTopics.learn(j)
-                Feeds.feedOff = false
+                Feeds.srcOff = false
                 if (stage == 0) withContext(Dispatchers.IO) { Disk.write("shorts-first", j) }
                 cursor = j.strOrNull("next")
                 stage = if (stage == 0 && !j.optBoolean("more")) 2 else stage + 1
                 val watched = withContext(Dispatchers.IO) { Feeds.seenSet() }
-                val page = Clip.feedPage(j).filter(::fresh).sortedBy { if (it.video in watched) 1 else 0 }
+                val page = Clip.srcPage(j).filter(::fresh).sortedBy { if (it.video in watched) 1 else 0 }
                 val counted = withContext(Dispatchers.IO) { counts(page) }
                 items.addAll(counted)
                 if (cursor == null && stage >= 2) end = true
@@ -300,7 +299,7 @@ class ShortFeed(private val src: Boolean) {
         return try {
             val out = ArrayList<Clip>()
             for (chunk in page.chunked(60)) {
-                val j = Api.get("/api/feed-react?ids=" + chunk.joinToString(",") { it.key })
+                val j = Api.get("/api/src-react?ids=" + chunk.joinToString(",") { it.key })
                 val likes = j.optJSONObject("likes") ?: JSONObject(); val cm = j.optJSONObject("comments") ?: JSONObject()
                 val mine = j.optJSONArray("mine")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: emptySet()
                 chunk.forEach { s -> out.add(s.copy(likes = likes.optInt(s.key), comments = cm.optInt(s.key), liked = s.key in mine || (Session.me == null && s.key in localLikes))) }
@@ -324,7 +323,7 @@ fun ShortsScreen() {
     val c = ctx()
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { Feeds.loadPrefs(c) }
-    LaunchedEffect(Feeds.feedOff) { if (Feeds.feedOff && (Feeds.tab == ShortsTab.ForYou || Feeds.tab == ShortsTab.Following)) Feeds.tab = ShortsTab.All }
+    LaunchedEffect(Feeds.srcOff) { if (Feeds.srcOff && (Feeds.tab == ShortsTab.ForYou || Feeds.tab == ShortsTab.Following)) Feeds.tab = ShortsTab.All }
     val tab = Feeds.tab
     val feed = Feeds.forYou
     val base: List<Clip> = when (tab) {
@@ -335,7 +334,7 @@ fun ShortsScreen() {
         }
         ShortsTab.Saved -> Feeds.saved
         // All: every video (members' uploads + outside videos), newest first, each once, looping.
-        ShortsTab.All -> (Feeds.uploads.items + if (Feeds.feedOff) emptyList() else Feeds.forYou.items)
+        ShortsTab.All -> (Feeds.uploads.items + if (Feeds.srcOff) emptyList() else Feeds.forYou.items)
             .distinctBy { it.key }.distinctBy { it.video }.sortedByDescending { it.at ?: "" }
         else -> feed.items
     }
@@ -366,7 +365,7 @@ fun ShortsScreen() {
     var followRetry by remember { mutableIntStateOf(0) }
     var followLoading by remember { mutableStateOf(false) }
     var followFailed by remember { mutableIntStateOf(0) }
-    val followDir = remember { com.yidplus.app.data.Store.res("/api/feed?creators", ::soVideoChannels) }
+    val followDir = remember { com.yidplus.app.data.Store.res("/api/src-shorts?creators", ::soVideoChannels) }
     LaunchedEffect(tab, Feeds.follows.size, Net.online, followRetry) {
         if (tab != ShortsTab.Following || Feeds.follows.isEmpty()) return@LaunchedEffect
         val missing = Feeds.follows.toList().filter { it !in Feeds.followFetched }
@@ -392,8 +391,8 @@ fun ShortsScreen() {
         val v = Nav.shortsDeepLink ?: return@LaunchedEffect
         Nav.shortsDeepLink = null
         runCatching {
-            val j = Api.get("/api/feed?v=" + URLEncoder.encode(v, "UTF-8"))
-            Clip.feedPage(j).firstOrNull()?.let { s -> Feeds.tab = ShortsTab.ForYou; Feeds.forYou.items.removeAll { it.key == s.key }; Feeds.forYou.items.add(0, s) }
+            val j = Api.get("/api/src-shorts?v=" + URLEncoder.encode(v, "UTF-8"))
+            Clip.srcPage(j).firstOrNull()?.let { s -> Feeds.tab = ShortsTab.ForYou; Feeds.forYou.items.removeAll { it.key == s.key }; Feeds.forYou.items.add(0, s) }
         }
     }
 
@@ -438,7 +437,7 @@ fun ShortsScreen() {
     // Play the video on screen; warm up the next two.
     val itemsNow = rememberUpdatedState(items)
     val pagesNow = rememberUpdatedState(pages)
-    // When a video finishes (only fires while auto-advance is on), glide to the next; at the end of the catalog, wrap to the first video (a single video replays).
+    // When a video finishes (only fires while auto-advance is on), glide to the next; the last one replays.
     DisposableEffect(player, pager) {
         val l = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
@@ -466,7 +465,7 @@ fun ShortsScreen() {
     // Off: a normal video loops — but a sponsored slide never loops; it ends and moves on.
     LaunchedEffect(Prefs.autoAdvance) {
         val onAd = pagesNow.value.getOrNull(pager.settledPage) is FeedPage.AdPage
-        player.repeatMode = if (Prefs.autoAdvance || onAd) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE
+        player.repeatMode = Player.REPEAT_MODE_OFF
     }
     // A new tab/filter/creator entry starts on its first video.
     // The pager keys pages by clip key, so when a list grows ahead of the shown clip (Following fills per creator) the pager follows that clip.
@@ -502,9 +501,6 @@ fun ShortsScreen() {
         snapshotFlow { pager.settledPage to pagesNow.value.getOrNull(pager.settledPage).let {
             when (it) { is FeedPage.ClipPage -> "c:" + it.clip.key; is FeedPage.AdPage -> "a:" + it.insertionId; null -> null } }
         }.collect { (page, _) ->
-            // Pause is per video: a manual pause holds only the video it was pressed on;
-            // swiping to the next video always autoplays it.
-            paused = false
             val pages = pagesNow.value
             val items = itemsNow.value
             when (val pg = pages.getOrNull(page)) {
@@ -521,11 +517,11 @@ fun ShortsScreen() {
                 is FeedPage.ClipPage -> {
                     val s = pg.clip
                     val clipIndex = items.indexOfFirst { it.key == s.key }.coerceAtLeast(0)
-                    player.repeatMode = if (Prefs.autoAdvance) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE
+                    player.repeatMode = Player.REPEAT_MODE_OFF
                     swipeAt[0] = android.os.SystemClock.elapsedRealtime()
                     player.setMediaItem(MediaItem.fromUri(s.video)); player.prepare(); player.playWhenReady = !paused
                     player.setPlaybackParameters(PlaybackParameters(speed))
-                    if ((tab == ShortsTab.ForYou || tab == ShortsTab.All) && !Feeds.feedOff) feed.vet(c, clipIndex, 4)
+                    if ((tab == ShortsTab.ForYou || tab == ShortsTab.All) && !Feeds.srcOff) feed.vet(c, clipIndex, 4)
                     if (tab == ShortsTab.Following) for (j in clipIndex until minOf(items.size, clipIndex + 4)) {
                         val cl = items[j]
                         if (Feeds.followVetted.add(cl.key)) {
@@ -581,7 +577,7 @@ fun ShortsScreen() {
             try {
                 if (s.fromSrc) {
                     if (Session.me == null) Feeds.forYou.saveLocalLike(s.key, on)
-                    else Api.post("/api/feed-react", JSONObject().put("vid", s.key).put("like", on))
+                    else Api.post("/api/src-react", JSONObject().put("vid", s.key).put("like", on))
                 } else {
                     if (Session.me == null) { toast(c, "Sign in to like videos"); Feeds.uploads.update(s); return@launch }
                     Api.put("/api/shorts", JSONObject().put("id", s.key).put("like", on))
@@ -610,7 +606,7 @@ fun ShortsScreen() {
             else (pager.currentPage + d).coerceIn(0, n - 1)
         scope.launch { pager.animateScrollToPage(t.coerceAtMost((pagesNow.value.size - 1).coerceAtLeast(0))) }
     }
-    val tabs = ShortsTab.values().filter { !(Feeds.feedOff && (it == ShortsTab.ForYou || it == ShortsTab.Following)) }
+    val tabs = ShortsTab.values().filter { !(Feeds.srcOff && (it == ShortsTab.ForYou || it == ShortsTab.Following)) }
 
     // The keypad mode can switch on after this screen opened (touch first, then the first D-pad press): show the hint then too, once.
     LaunchedEffect(Keys.keypad) { if (Keys.keypad && !Prefs.keypadHintSeen) showHint = true }
@@ -671,7 +667,7 @@ fun ShortsScreen() {
                 if (pg is FeedPage.AdPage) {
                     ShortsAdPage(pg.ad, pg.insertionId, current = page == pager.settledPage, paused = paused,
                         player = player, onTap = { togglePause() },
-                        onEnded = { if (Prefs.autoAdvance) go(1) })
+                        onEnded = { go(1) })
                     return@VerticalPager
                 }
                 val s = (pg as FeedPage.ClipPage).clip
@@ -708,18 +704,13 @@ private fun ShortPage(s: Clip, current: Boolean, player: androidx.media3.exoplay
                       onComments: () -> Unit, onSave: () -> Unit, speed: Float, onSpeed: (Float) -> Unit, onHide: () -> Unit,
                       onCreator: () -> Unit = {}, onNotInterested: () -> Unit = {}, onDelete: (() -> Unit)? = null, onLikers: () -> Unit = {}) {
     val c = ctx()
-    /* Like pop: a fresh like (heart tap or double-tap) shrinks the heart to 0.8, overshoots to 1.15, then settles at 1.0 over ~250 ms. */    
-    var likePops by remember { mutableIntStateOf(0) } 
-    val heartScale = remember { androidx.compose.animation.core.Animatable(1f) } 
-    LaunchedEffect(likePops) { if (likePops > 0) { heartScale.snapTo(0.8f); heartScale.animateTo(1.15f, androidx.compose.animation.core.tween(125)); heartScale.animateTo(1f, androidx.compose.animation.core.tween(125)) } } 
-    val like: () -> Unit = { if (!s.liked) { likePops++ }; onLike() } 
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
-    // Letterbox on wide screens (tablets, landscape): the video keeps its upright 9:16 frame.
+        // Letterbox on wide screens (tablets, landscape): the video keeps its upright 9:16 frame.
         // Wide screens (tablets, landscape) letterbox the upright video in a 9:16 frame; small screens use the full
         // width so the buttons sit beside the video instead of on top of it.
         val w = if (maxWidth >= 600.dp && maxWidth > maxHeight) maxHeight * 9f / 16f else maxWidth
         val small = maxHeight < 560.dp
-        Box(Modifier.width(w).fillMaxHeight().pointerInput(s.key) { detectTapGestures(onTap = { onTap() }, onDoubleTap = { like() }) }) {
+        Box(Modifier.width(w).fillMaxHeight().pointerInput(s.key) { detectTapGestures(onTap = { onTap() }, onDoubleTap = { if (!s.liked) onLike() }) }) {
             if (s.poster != null) AsyncImage(s.poster, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
             if (current) AndroidView(factory = { ctx ->
                 (LayoutInflater.from(ctx).inflate(R.layout.short_player, null) as PlayerView).also { it.player = player }
@@ -733,12 +724,12 @@ private fun ShortPage(s: Clip, current: Boolean, player: androidx.media3.exoplay
                 // On short screens the creator's picture moves down next to the name, so the rail never reaches the top tabs.
                 if (!small) Box {
                     Box(Modifier.tap(CircleShape, onClick = onCreator)) { Avatar(s.avatar, s.creator, 42.dp) }
-                    if (s.fromSrc) Box(Modifier.align(Alignment.BottomCenter).size(18.dp).clip(CircleShape).background(if (following) Green else ChatLook.ShortsFollow)
+                    if (s.fromSrc) Box(Modifier.align(Alignment.BottomCenter).size(18.dp).clip(CircleShape).background(if (following) Green else Color(0xFFE53935))
                         .tap(CircleShape) { if (following) Feeds.follows.remove(s.creatorId) else Feeds.follows.add(s.creatorId); Feeds.persist(c); toast(c, if (following) "Unfollowed ${s.creator}" else "Following ${s.creator}") },
                         contentAlignment = Alignment.Center) { Text(if (following) "✓" else "+", color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) }
                 }
-                Action(if (s.liked) Sym.Favorite else Sym.FavoriteBorder, if (s.likes > 0) s.likes.toString() else "Like", if (s.liked) ChatLook.ShortsLike else Color.White, small, "Like", iconScale = heartScale.value, onClick = like)
-                Action(Sym.ChatBubble, if (s.comments > 0) s.comments.toString() else "Comment", Color.White, small, "Comment", onClick = onComments)
+                Action(if (s.liked) Sym.Favorite else Sym.FavoriteBorder, if (s.likes > 0) s.likes.toString() else "Like", if (s.liked) Color(0xFFFF4D67) else Color.White, small, "Like", onLike)
+                Action(Sym.ChatBubble, if (s.comments > 0) s.comments.toString() else "Comment", Color.White, small, "Comment", onComments)
                 val isSaved = Feeds.saved.any { it.key == s.key }
                 if (!small) Action(if (isSaved) Sym.Bookmark else Sym.BookmarkBorder, "Save", if (isSaved) Gold else Color.White, onClick = onSave)
                 Action(Sym.Share, "Share", Color.White, small = small) { share(c, s.shareUrl) }
@@ -769,7 +760,7 @@ private fun ShortPage(s: Clip, current: Boolean, player: androidx.media3.exoplay
             }
             // Soft dark gradient under the caption so white text is always readable.
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(150.dp)
-                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .75f)))))
+                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .62f)))))
             // Caption + creator
             Column(Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 64.dp, bottom = 24.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -797,10 +788,10 @@ private fun ShortPage(s: Clip, current: Boolean, player: androidx.media3.exoplay
 }
 
 @Composable
-private fun Action(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tint: Color, small: Boolean = false, desc: String = label, iconScale: Float = 1f, onClick: () -> Unit) {
+private fun Action(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tint: Color, small: Boolean = false, desc: String = label, onClick: () -> Unit) {
     // A fixed-width cell, so "Comment" / "1.2K" never runs off the rail and every icon sits on one line.
     Column(Modifier.widthIn(min = 58.dp).tap(RoundedCornerShape(12.dp), onClick = onClick).padding(if (small) 2.dp else 3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(icon, desc, tint = tint, modifier = Modifier.size(if (small) 28.dp else 30.dp).graphicsLayer(scaleX = iconScale, scaleY = iconScale))
+        Icon(icon, desc, tint = tint, modifier = Modifier.size(if (small) 28.dp else 30.dp))
         Text(label, color = Color.White, style = MaterialTheme.typography.labelSmall.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = .6f), blurRadius = 4f)),
             maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
